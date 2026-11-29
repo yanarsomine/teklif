@@ -95,7 +95,7 @@ try {
       'Tarih'          = $d.date
       'Müşteri'        = $d.customer.name
       'Yetkili'        = $d.customer.contact
-      'Telefon'        = $d.customer.phone
+      'Telefon'        = $(if ($d.customer.phone) { '="' + $d.customer.phone + '"' } else { '' })
       'E-posta'        = $d.customer.email
       'Proje'          = $d.customer.project
       'Kalem sayısı'   = @($d.items).Count
@@ -119,7 +119,7 @@ try {
       $jq = if ($j) { @($qAll | Where-Object { $_.data.jobId -eq $j.id }) } else { @($qAll | Where-Object { $_.data.customerId -eq $c.id }) }
       $jf = @($fAll | Where-Object { ($_.collection -split '/')[1] -eq $c.id -and ((-not $j) -or (-not $_.data.isId) -or $_.data.isId -eq $j.id) })
       $mlist += [pscustomobject]@{
-        'Müşteri' = $d.ad; 'Telefon' = $d.telefon; 'E-posta' = $d.eposta
+        'Müşteri' = $d.ad; 'Telefon' = $(if ($d.telefon) { '="' + $d.telefon + '"' } else { '' }); 'E-posta' = $d.eposta
         'İl' = $(if ($j -and $j.il) { $j.il } else { $d.il }); 'İlçe' = $(if ($j -and $j.ilce) { $j.ilce } else { $d.ilce }); 'Adres' = $(if ($j -and $j.adres) { $j.adres } else { $d.adres })
         'İş' = $(if ($j) { $j.baslik } else { '' }); 'Durum' = $(if ($j) { if ($DURUM[[string]$j.durum]) { $DURUM[[string]$j.durum] } else { $j.durum } } else { '' })
         'Ürün / kapsam' = $(if ($j) { $j.urun } else { '' })

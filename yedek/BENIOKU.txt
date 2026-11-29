@@ -1,51 +1,49 @@
-﻿YANAR ŞÖMİNE – TEKLİF YEDEĞİ
+﻿YANAR ŞÖMİNE – GÜN SONU YEDEĞİ
 ================================
 
-Bu klasör, teklif programındaki tüm teklifleri her gün 18:00'de bu bilgisayara yedekler.
+Bu klasör, teklif ve müşteri programındaki tüm kayıtları her gün 18:00'de bu bilgisayara yedekler.
 
 KURULUM (bir kez)
 1. Bu klasörü kalıcı bir yere koyun, örneğin  C:\YanarYedek
 2. KURULUM.bat dosyasına çift tıklayın.
-3. Açılan pencereye teklif programına giriş yaptığınız e-posta ve şifreyi yazın.
+3. Açılan pencereye programa giriş yaptığınız e-posta ve şifreyi yazın.
    (Şifre bu bilgisayarda şifreli saklanır, başka yere gönderilmez.)
+   Yedek için ayrı bir kullanıcı (ör. yedek@...) açıp personel olarak onaylamanız önerilir.
 4. İlk yedek alınır ve "Yedekler" klasörü açılır.
 
 YEDEKLER KLASÖRÜ
-- PDF\     : Her teklifin PDF'i ("YS-2026-0001 - Müşteri adı.pdf"). Teklif değişince güncellenir.
-- Veri\    : Her günün tarihiyle
-               teklif-listesi-GG.csv  (Excel ile açılır: no, tarih, müşteri, telefon, toplam…)
-               teklifler-GG.json      (tüm teklif bilgileri, gerektiğinde geri yüklemek için)
-- yedek-gunlugu.txt : Her yedeğin sonucu (Tamam / HATA).
-
-NOTLAR
-- Bilgisayar 18:00'de kapalıysa yedek, bilgisayar açıldığında alınır.
-- Hemen yedek almak için SIMDI-YEDEKLE.bat dosyasına çift tıklayın.
-- Program şifrenizi değiştirirseniz KURULUM.bat'ı yeniden çalıştırın.
-- Klasörü taşırsanız KURULUM.bat'ı yeni yerinde yeniden çalıştırın.
-
-GÜNCELLEME (Kasım 2026)
-- Yedek artık müşteri dosyalarını da alır (Veri\musteriler-TARİH.json).
-- Her yedekten sonra programın Panel ekranında "Gün sonu yedeği alındı" yazar;
-  yedek alınamazsa orada uyarı görünür (yalnızca yönetici hesabında).
-- Eski kurulumu güncellemek için: yeni yedek.ps1 dosyasını, kurulum yaptığınız klasördeki
-  eskisinin üzerine kopyalayın, sonra SIMDI-YEDEKLE.bat'a çift tıklayın. Yeniden kurmaya gerek yok.
-
-GÜNCELLEME 2 (20 Kasım 2026)
-- Yedek artık programdaki TÜM kayıtları alır: teklifler, müşteriler, programdan girilen fiyatlar ve ayarlar
-  (Veri\tum-veri-TARİH.json). Kayıt sayısı sunucudakiyle tutmazsa yedek "HATA" yazar.
-- Müşterilere yüklenen dosyalar (keşif çizimleri, fotoğraflar, PDF'ler) ve programdan yüklenen ürün resimleri de iner (UrunResimleri): Yedekler\MusteriDosyalari.
-- Güncellemek için: yeni dosyaları kurulum klasöründekilerin üzerine kopyalayın.
-- Yedek için ayrı bir kullanıcı (ör. yedek@...) açıp personel olarak onaylamanız önerilir; kendi şifrenizi bu bilgisayarda saklamamış olursunuz.
-
-YEDEK KLASÖRÜ DÜZENİ (21 Kasım 2026)
 Yedekler\Müşteriler\<Müşteri adı>\
     Teklifler   — o müşteriye verilen teklif PDF'leri (teklif numarasıyla)
     Resimler    — müşteriye eklenen fotoğraflar
     Keşif       — keşif çizimleri / dosyaları
     Belgeler    — diğer belgeler
-    Müşteri bilgileri.txt — telefon, adres, işler ve notlar
+    Müşteri bilgileri.txt — telefon, adres, işler, teklif ve satış tutarları, notlar
 Yedekler\Müşteriler\_Müşteri dosyası olmayan teklifler — müşteri dosyasına bağlanmamış teklifler
-Yedekler\Veri — programın tüm kayıtları (tum-veri-TARİH.json) ve teklif listesi (Excel/CSV)
+Yedekler\Müşteriler\Müşteri ve iş listesi.csv — Excel ile açılır: her iş bir satır (keşif, son teklif, anlaşılan satış tutarı, iskonto)
+Yedekler\Veri\tum-veri-TARİH.json — programın TÜM kayıtları (geri yükleme için bu dosya kullanılır)
+Yedekler\Veri\teklif-listesi-TARİH.csv — teklif listesi (Excel)
 Yedekler\UrunResimleri — programdan yüklenen ürün resimleri
-Eski sürümün oluşturduğu "PDF" ve "MusteriDosyalari" klasörleri artık kullanılmıyor; isterseniz silebilirsiniz.
+yedek-gunlugu.txt — her yedeğin sonucu (Tamam / HATA)
 
+Her yedekten sonra programın Panel ekranında "Gün sonu yedeği alındı" yazar; yedek alınamazsa
+orada uyarı görünür (yalnızca yönetici hesabında). Kayıt sayısı sunucudakiyle tutmazsa yedek "HATA" yazar.
+
+YEDEKTEN GERİ YÜKLEME
+1. Programa YÖNETİCİ hesabıyla girin, Ayarlar ekranının en altındaki "Yedekten geri yükle" bölümüne gidin.
+2. Dosya seç: Yedekler\Veri\ içindeki, dönmek istediğiniz günün tum-veri-TARİH.json dosyası.
+3. Program, yedeği bugünkü kayıtlarla karşılaştırır ve tür tür (Teklifler, Müşteriler, Ürün fiyatları, Ayarlar…)
+   "Programda yok / Farklı / Aynı" sayılarını gösterir. Bu aşamada hiçbir şey değişmez.
+4. Seçenekler:
+   - "Programda olmayanları geri ekle": silinmiş ya da kaybolmuş kayıtları geri getirir; mevcut kayıtlara dokunmaz. (Önerilen)
+   - "İşaretli türleri yedekteki hâline döndür": işaretlediğiniz türlerde, yedekten sonra yapılan değişiklikleri siler.
+5. Onaylayınca kayıtlar yüklenir. Teklif PDF'leri program açıkken arka planda yeniden oluşturulur.
+   Müşteriye yüklenmiş dosyalar (resim, keşif) zaten Yedekler\Müşteriler klasöründedir; gerekirse müşteri dosyasından yeniden yükleyin.
+Kur ve teklif numarası sayacı geri yüklenmez (kendiliğinden güncel kalır).
+
+NOTLAR
+- Bilgisayar 18:00'de kapalıysa yedek, bilgisayar açıldığında alınır.
+- Hemen yedek almak için SIMDI-YEDEKLE.bat dosyasına çift tıklayın.
+- Program şifresini değiştirirseniz KURULUM.bat'ı yeniden çalıştırın.
+- Klasörü taşırsanız KURULUM.bat'ı yeni yerinde yeniden çalıştırın.
+- Güncelleme: yeni yedek.ps1 dosyasını kurulum klasöründekinin üzerine kopyalayın, sonra SIMDI-YEDEKLE.bat'a çift tıklayın.
+- Eski sürümün oluşturduğu "PDF" ve "MusteriDosyalari" klasörleri artık kullanılmıyor; isterseniz silebilirsiniz.

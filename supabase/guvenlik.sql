@@ -111,9 +111,32 @@ end; $$;
 revoke all on function public.next_quote_no(integer) from public;
 grant execute on function public.next_quote_no(integer) to authenticated;
 
+-- 6.4b Yıl değişince numara: next_quote_no(p_min, p_year) — sayaç {next, year}; yeni yılda 1'den başlar
+create or replace function public.next_quote_no(p_min integer, p_year integer) returns integer
+language plpgsql security definer set search_path = public as $$
+declare d jsonb; n integer; y integer;
+begin
+  if not public.is_member() then raise exception 'yetki yok'; end if;
+  insert into public.docs(collection, id, data) values ('counter', 'quotes', jsonb_build_object('next', 1))
+  on conflict (collection, id) do nothing;
+  select data into d from public.docs where collection = 'counter' and id = 'quotes' for update;
+  n := coalesce((d->>'next')::int, 1);
+  y := (d->>'year')::int;
+  if p_year is not null and y is not null and p_year > y then n := 1; end if;
+  n := greatest(n, coalesce(p_min, 1), 1);
+  update public.docs
+     set data = coalesce(data,'{}'::jsonb) || jsonb_build_object('next', n + 1, 'year', coalesce(greatest(p_year, y), p_year, y))
+   where collection = 'counter' and id = 'quotes';
+  return n;
+end; $$;
+revoke all on function public.next_quote_no(integer, integer) from public;
+grant execute on function public.next_quote_no(integer, integer) to authenticated;
+
 -- 6.5 Dosya kovaları: yalnız onaylı üyeler; silme yalnız yönetici
 drop policy if exists "resim yukle" on storage.objects;
 create policy "resim yukle" on storage.objects for insert to authenticated with check (bucket_id = 'uploads' and public.is_member());
+drop policy if exists "resim oku" on storage.objects;
+create policy "resim oku" on storage.objects for select to authenticated using (bucket_id = 'uploads' and public.is_member());
 
 drop policy if exists "teklif pdf oku" on storage.objects;
 create policy "teklif pdf oku" on storage.objects for select to authenticated using (bucket_id = 'teklifler' and public.is_member());

@@ -38,7 +38,7 @@ function run(a) {
         const jqL = qs.filter(x => j ? x.data.jobId === j.id : x.data.customerId === c.id).sort((p, r) => String(r.updated_at || '').localeCompare(String(p.updated_at || ''))); const jq = jqL.map(x => x.data.no).join(', '), jqNo = jqL[0] ? jqL[0].data.no : '';
         const jf = fs.filter(f => f.collection.split('/')[1] === c.id && (!j || !f.data.isId || f.data.isId === j.id));
         const cnt = ['kesif', 'teklif', 'foto', 'diger'].map(t => { const n = jf.filter(f => t === 'diger' ? !['kesif', 'teklif', 'foto'].includes(f.data.tur) : f.data.tur === t).length; return n ? n + ' ' + TUR[t] : ''; }).filter(Boolean).join(', ');
-        out.push([d.ad, d.telefon, d.eposta, (j && j.il) || d.il, (j && j.ilce) || d.ilce, (j && j.adres) || d.adres, j ? j.baslik : '', j ? (DURUM[j.durum] || j.durum || '') : '', j ? j.urun : '',
+        out.push([d.ad, d.telefon ? '="' + d.telefon + '"' : '', d.eposta, (j && j.il) || d.il, (j && j.ilce) || d.ilce, (j && j.adres) || d.adres, j ? j.baslik : '', j ? (DURUM[j.durum] || j.durum || '') : '', j ? j.urun : '',
           j ? j.kesifTarihi : '', j ? j.kesifNotu : '', (o && o.no) || jqNo, o && o.tarih ? String(o.tarih).slice(0, 10) : '', o && o.tutar != null ? para(o.tutar, opb) : '',
           sv ? para(sv.tutar, sv.pb) : '', isk, iskp, j && j.satisTarihi ? String(j.satisTarihi).slice(0, 10) : '', jq, cnt, j ? j.notlar : d.notlar].map(q).join(';'));
       });

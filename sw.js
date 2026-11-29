@@ -1,8 +1,8 @@
 /* Yanar Şömine – çevrimdışı açılış için önbellek.
    Strateji: önce ağ (her zaman en güncel sürüm), ağ yoksa önbellekteki son sürüm.
    Yalnız bu sitenin dosyaları önbelleğe alınır; Supabase (kayıtlar) hiçbir zaman önbellekten verilmez. */
-const CACHE = 'ys-v2';
-const SHELL = ['./', 'index.html', 'backend.js', 'config.js', 'logo.png', 'data/products.json', 'data/thumbs-idx.json',
+const CACHE = 'ys-v3';
+const SHELL = ['./', 'index.html', 'backend.js', 'config.js', 'vendor/supabase.js?v=2.45.4', 'logo.png', 'data/products.json', 'data/thumbs-idx.json',
   'vendor/fonts/IBMPlexSans-var.woff', 'vendor/fonts/Figtree-var.woff', 'manifest.webmanifest', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

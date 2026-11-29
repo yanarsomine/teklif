@@ -27,6 +27,7 @@
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted,#6f6764)">Şifre<input id="ys-pw" type="password" autocomplete="current-password" required style="padding:9px 10px;border:1px solid var(--line,#e4dedb);border-radius:8px;font:inherit;font-size:14px;color:inherit;background:var(--bg,#f6f4f2)"></label>
         <button style="padding:10px;border:0;border-radius:8px;background:var(--brand,#9a1b1f);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Giriş yap</button>
         <div id="ys-lmsg" style="font-size:12.5px;color:var(--danger,#b42318);min-height:16px"></div>
+        <button type="button" id="ys-forgot" style="align-self:flex-start;background:none;border:0;padding:6px 0;color:var(--brand,#9a1b1f);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline">Şifremi unuttum</button>
       </form>`;
       o.style.cssText = 'position:fixed;inset:0;z-index:100;background:var(--bg,#f6f4f2);display:flex;align-items:center;justify-content:center';
       document.body.appendChild(o);
@@ -36,15 +37,55 @@
         const { error } = await sb.auth.signInWithPassword({ email: o.querySelector('#ys-em').value.trim(), password: o.querySelector('#ys-pw').value });
         if (error) m.textContent = 'E-posta veya şifre hatalı.';
       });
+      o.querySelector('#ys-forgot').addEventListener('click', async () => {
+        const m = o.querySelector('#ys-lmsg'), em = o.querySelector('#ys-em').value.trim();
+        if (!/^\S+@\S+\.\S+$/.test(em)) { m.textContent = 'Önce e-posta adresinizi yazın, sonra "Şifremi unuttum"a basın.'; o.querySelector('#ys-em').focus(); return; }
+        m.style.color = 'var(--muted,#6f6764)'; m.textContent = 'Gönderiliyor…';
+        const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
+        m.style.color = error ? 'var(--danger,#b42318)' : '#1a7f37';
+        m.textContent = error ? (/rate|seconds/i.test(error.message || '') ? 'Çok sık denendi; birkaç dakika sonra tekrar deneyin.' : 'Gönderilemedi: ' + (error.message || 'bilinmeyen hata'))
+          : 'Şifre yenileme bağlantısı ' + em + ' adresine gönderildi (kayıtlı bir hesapsa). E-postadaki bağlantıya tıklayıp yeni şifrenizi belirleyin.';
+      });
     }
     o.hidden = false;
     if (msg) o.querySelector('#ys-lmsg').textContent = msg;
   }
   function hideLogin() { const o = document.getElementById('ys-login'); if (o) o.hidden = true; }
 
+  /* Şifre yenileme: e-postadaki bağlantıyla dönen kullanıcıya yeni şifre formu */
+  let recovering = /type=recovery/.test(location.hash || '');
+  function newPwUI() {
+    return new Promise(done => {
+      const o = document.createElement('div'); o.id = 'ys-newpw';
+      o.style.cssText = 'position:fixed;inset:0;z-index:101;background:var(--bg,#f6f4f2);display:flex;align-items:center;justify-content:center';
+      const inp = 'padding:9px 10px;border:1px solid var(--line,#e4dedb);border-radius:8px;font:inherit;font-size:14px;color:inherit;background:var(--bg,#f6f4f2)';
+      const lab = 'display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted,#6f6764)';
+      o.innerHTML = `<form style="background:var(--panel,#fff);color:var(--ink,#1e1a19);border:1px solid var(--line,#e4dedb);border-radius:14px;padding:28px;width:min(380px,calc(100% - 32px));display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.15)">
+        <img src="logo.png" alt="Yanar Şömine" style="height:34px;width:auto;align-self:flex-start">
+        <div style="font-weight:700;font-size:17px">Yeni şifre belirleyin</div>
+        <label style="${lab}">Yeni şifre (en az 8 karakter)<input id="ys-np1" type="password" autocomplete="new-password" minlength="8" required style="${inp}"></label>
+        <label style="${lab}">Yeni şifre (tekrar)<input id="ys-np2" type="password" autocomplete="new-password" minlength="8" required style="${inp}"></label>
+        <button style="padding:10px;border:0;border-radius:8px;background:var(--brand,#9a1b1f);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Şifreyi kaydet</button>
+        <div id="ys-npm" style="font-size:12.5px;color:var(--danger,#b42318);min-height:16px"></div></form>`;
+      document.body.appendChild(o);
+      o.querySelector('form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const a = o.querySelector('#ys-np1').value, b2 = o.querySelector('#ys-np2').value, m = o.querySelector('#ys-npm');
+        if (a.length < 8) { m.textContent = 'Şifre en az 8 karakter olmalı.'; return; }
+        if (a !== b2) { m.textContent = 'İki şifre aynı değil.'; return; }
+        m.textContent = 'Kaydediliyor…';
+        const { error } = await sb.auth.updateUser({ password: a });
+        if (error) { m.textContent = 'Kaydedilemedi: ' + (error.message || ''); return; }
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
+        o.remove(); done();
+      });
+    });
+  }
+
   async function onSession(s) {
     session = s;
     if (!s) { loginUI(); return; }
+    if (recovering) { recovering = false; hideLogin(); await newPwUI(); }
     const { data, error } = await sb.from('profiles').select('role,name').eq('id', s.user.id).maybeSingle();
     if (error) { loginUI('Bağlantı hatası, sayfayı yenileyin.'); return; }
     profile = data || { role: 'pending', name: '' };
@@ -267,14 +308,26 @@
   };
 
   if (!sb) {
-    document.addEventListener('DOMContentLoaded', () => {
-      const st = document.getElementById('status'); if (st) st.textContent = 'Sunucu bağlantısı ayarlanmamış (config.js)';
-    });
+    const noLib = !window.supabase;
+    const show = () => {
+      const st = document.getElementById('status'); if (st) st.textContent = noLib ? 'Sunucuya bağlanılamadı' : 'Sunucu bağlantısı ayarlanmamış (config.js)';
+      if (!noLib) return;
+      const o = document.createElement('div'); o.id = 'ys-offline';
+      o.style.cssText = 'position:fixed;inset:0;z-index:100;background:var(--bg,#f6f4f2);display:flex;align-items:center;justify-content:center';
+      o.innerHTML = `<div style="background:var(--panel,#fff);color:var(--ink,#1e1a19);border:1px solid var(--line,#e4dedb);border-radius:14px;padding:28px;width:min(400px,calc(100% - 32px));display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.15)">
+        <img src="logo.png" alt="Yanar Şömine" style="height:34px;width:auto;align-self:flex-start">
+        <div style="font-weight:700;font-size:17px">Sunucuya bağlanılamadı</div>
+        <div style="font-size:14px;line-height:1.5">Program açılamadı. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</div>
+        <button type="button" onclick="location.reload()" style="padding:10px;border:0;border-radius:8px;background:var(--brand,#9a1b1f);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Yenile</button></div>`;
+      document.body.appendChild(o);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show();
+    window.claude = { async use() { return null; } };
     return;
   }
   const start = () => {
     sb.auth.getSession().then(({ data }) => onSession(data.session));
-    sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && !session) onSession(s); if (ev === 'SIGNED_OUT') { session = null; loginUI(); } });
+    sb.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY') { recovering = true; if (!session) onSession(s); else newPwUI(); return; } if (ev === 'SIGNED_IN' && !session) onSession(s); if (ev === 'SIGNED_OUT') { session = null; loginUI(); } });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
