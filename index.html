@@ -1508,15 +1508,27 @@ function headHTML(no){return `<div class="d-head"><img src="logo.png" alt=""><di
 function miniHead(no,title){return `<div class="d-head" style="padding-bottom:10px"><img src="logo.png" alt="" style="height:30px"><div class="ttl"><div class="d-cont">${esc(title)}</div><div>Teklif No: ${esc(no)} · ${trDate(Q.date)}</div></div></div>`}
 /* Çap gibi seçenekli ürünlerde metindeki tüm seçenek listesini (Ø130, Ø150 ve Ø200 mm…) seçilen değerle değiştir */
 function varOne(p,variant){if(!variant||!p?.variants||p.variants.length<2||!/çap/i.test(p.varLabel||''))return '';const m=String(variant).match(/Ø?\s*\d+(?:\/\d+)?\s*mm/);return m?(/Ø/.test(m[0])?m[0]:'Ø'+m[0]).replace(/\s+/g,' '):''}
-function varTxt(p,variant,t){const one=varOne(p,variant);if(!one||!t)return t;
-  return String(t).replace(/(?<![\d,.])(?:Ø\s?)?\d{2,}(?:\/\d{2,})?(?:\s?mm)?(?:(?:\s?,\s?|\s?\/\s?|\s·\s|\s(?:ve|veya)\s)(?:Ø\s?)?\d{2,}(?:\/\d{2,})?(?:\s?mm)?)+(\s?mm)?(\s(?:çap\s)?seçenekleri(?:yle)?)?/g,(x,mm,sec,o)=>sec&&!o?'Çap: '+one:one+(sec?(/yle$/.test(sec)?' çaplı':' çap'):''))}
-function pspecs(p,variant,it){if(it&&!Array.isArray(it.specs)&&varOne(p,variant))return pspecs(p,variant).map(([k,v])=>/seçenekleri$/i.test(k)&&/çap/i.test(k)?['Çap',varOne(p,variant)]:[k,varTxt(p,variant,v)]).map(([k,v])=>[k,String(v).replace('{miktar}',fmtQ(it.qty)+' '+(it.unit||''))]);
-  if(it)return (Array.isArray(it.specs)?it.specs:pspecs(p,variant)).map(([k,v])=>[k,String(v).replace('{miktar}',fmtQ(it.qty)+' '+(it.unit||''))]);const v=p?.variants?.find(x=>x.v===variant);if(!v?.specs?.length)return p?.specs||[];const k=new Set(v.specs.map(x=>x[0]));return [...v.specs,...(p.specs||[]).filter(x=>!k.has(x[0])&&x[0]!=='Ölçü seçenekleri')]}
+function varTxt(p,variant,t){if(!t||!variant||!p?.variants||p.variants.length<2)return t;t=String(t);const one=varOne(p,variant);
+  if(one)t=t.replace(/(?<![\d,.])(?:Ø\s?)?\d{2,}(?:\/\d{2,})?(?:\s?mm)?(?:(?:\s?,\s?|\s?\/\s?|\s·\s|\s(?:ve|veya)\s)(?:Ø\s?)?\d{2,}(?:\/\d{2,})?(?:\s?mm)?)+(\s?mm)?(\s(?:çap\s)?seçenekleri(?:yle)?)?/g,(x,mm,sec,o)=>sec&&!o?'Çap: '+one:one+(sec?(/yle$/.test(sec)?' çaplı':' çap'):''));
+  /* Genel: seçenek listesi (Siyah, Bronz ve Bakır · 70 × 70 cm / 90 × 90 cm) → yalnız seçilen; "Üç ölçü seçeneği var." cümlesi silinir; "Renk seçenekleri: …" → "Renk: <seçilen>" */
+  const sel=String(variant),esc2=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const list=(alts,one)=>{const ns=[...new Set(alts.filter(Boolean))].sort((a,b)=>b.length-a.length).map(esc2);if(ns.length<2)return;const N='(?:'+ns.join('|')+')';
+    t=t.replace(new RegExp(N+'(?:(?:\\s?[,\\/]\\s?|\\s(?:ve|veya|ya da)\\s|\\s·\\s)'+N+')+','giu'),one);
+    t=t.replace(new RegExp('('+esc2(one)+')\\s+seçenek(?:leri(?:yle)?|li)?(?=[\\s.,;:]|$)','giu'),'$1')};
+  list(p.variants.map(v=>String(v.v)),sel);
+  const parts=sel.split(' · ');if(parts.length>1)parts.forEach((pt,j)=>list(p.variants.map(v=>String(v.v).split(' · ')[j]),pt));
+  t=t.replace(/^\s*([^:\n]{2,40}?)\s+seçenekleri\s*:\s*.+$/i,(x,l)=>l+': '+sel);
+  t=t.replace(/^\s*([^:\n]{2,40}?)\s+(?:[iİ]ki|[üÜ]ç|[dD]ört|[bB]eş|[aA]ltı|[yY]edi|[sS]ekiz|\d+)\s+seçenekli\s*:\s*.+$/i,(x,l)=>l+': '+sel);
+  t=t.replace(/(^|[.!?]\s*)[^.!?\n]*(?:(?:[iİ]ki|[üÜ]ç|[dD]ört|[bB]eş|[aA]ltı|[yY]edi|[sS]ekiz|[dD]okuz|[oO]n|\d+)\s+(?:farklı\s+)?(?:ölçü|renk|çap|boy|model|seçenek)(?:\s+seçeneği)?\s+(?:var|mevcut|bulunur|sunulur)|ürün sayfasından seç)[^.!?\n]*[.!?]?/giu,'$1');
+  return t.trim()}
+function pspecs(p,variant,it){if(it&&!Array.isArray(it.specs)&&variant&&p?.variants?.length>1){const sel=varOne(p,variant)||String(variant);
+    const vl=String(p.varLabel||'').toLocaleLowerCase('tr-TR');return pspecs(p,variant).map(([k,v])=>vl&&!String(variant).includes(' · ')&&vl.startsWith(String(k).toLocaleLowerCase('tr-TR'))&&k.length>2&&!/^ölçü$/i.test(k)?[k,String(variant)]:/seçenekleri$/i.test(k)?[k.replace(/\s*seçenekleri$/i,'').replace(/^Çap.*/i,'Çap'),/çap/i.test(k)&&varOne(p,variant)?varOne(p,variant):String(variant)]:[k,varTxt(p,variant,v)]).map(([k,v])=>[k,String(v).replace('{miktar}',fmtQ(it.qty)+' '+(it.unit||''))])}
+  if(it)return (Array.isArray(it.specs)?it.specs:pspecs(p,variant)).map(([k,v])=>[k,String(v).replace('{miktar}',fmtQ(it.qty)+' '+(it.unit||''))]);const v=p?.variants?.find(x=>x.v===variant);if(!v?.specs?.length)return p?.specs||[];const k=new Set(v.specs.map(x=>x[0]));return [...v.specs,...(p.specs||[]).filter(x=>!k.has(x[0])&&!/seçenekleri$/i.test(x[0]))]}
 function fmtQ(q){return (Number(q)||0).toLocaleString('tr-TR',{maximumFractionDigits:2})}
 /* Teklife özel ürün metni: açıklama, öne çıkan özellikler, teknik özellikler (katalogdaki ürün değişmez) */
 function editItemText(i){if(!i)return;const p=PIDX[i.code];if(!p)return;
-  const sh=i.short??p.short??'',fe=(i.feats||p.feats||[]).join('\n');
-  const spText=Array.isArray(i.specs)?i.specs.map(s=>s[0]+': '+s[1]).join('\n'):pspecs(p,i.variant).map(s=>s[0]+': '+s[1]).join('\n');
+  const sh=i.short??varTxt(p,i.variant,p.short)??'',fe=(i.feats||(p.feats||[]).map(f=>varTxt(p,i.variant,f))).join('\n');
+  const spText=Array.isArray(i.specs)?i.specs.map(s=>s[0]+': '+s[1]).join('\n'):pspecs(p,i.variant,{qty:i.qty,unit:i.unit}).map(s=>s[0]+': '+s[1]).join('\n');
   const m=document.createElement('div');m.className='modal';
   const ta=(id,l,v,r,hint)=>`<div class="f"><label for="${id}">${l}</label><textarea id="${id}" rows="${r}" style="width:100%;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--ink);resize:vertical">${esc(v)}</textarea>${hint?`<span class="note">${hint}</span>`:''}</div>`;
   m.innerHTML=`<form class="dlg" style="max-width:640px;width:100%;max-height:92vh;overflow:auto"><h2 style="margin:0;font-size:17px">Ürün metni · ${esc(i.name||p.name)}</h2>
@@ -1532,9 +1544,9 @@ function editItemText(i){if(!i)return;const p=PIDX[i.code];if(!p)return;
   m.querySelector('#it-reset').onclick=()=>{delete i.short;delete i.feats;delete i.specs;saveDraft();renderItems();close();toast('Katalogdaki ürün metnine dönüldü')};
   m.querySelector('form').onsubmit=e=>{e.preventDefault();const g=id=>m.querySelector(id).value;
     const nsh=g('#it-short').trim(),nfe=lines(g('#it-feats')),nsp=lines(g('#it-specs')).map(l=>{const k=l.indexOf(':');return k>0?[l.slice(0,k).trim(),l.slice(k+1).trim()]:[l,'']});
-    if(nsh!==(p.short||'').trim())i.short=nsh;else delete i.short;
-    if(nfe.join('\n')!==(p.feats||[]).join('\n'))i.feats=nfe;else delete i.feats;
-    if(nsp.map(s=>s.join(': ')).join('\n')!==pspecs(p,i.variant).map(s=>s.join(': ')).join('\n'))i.specs=nsp;else delete i.specs;
+    if(nsh!==(varTxt(p,i.variant,p.short)||'').trim())i.short=nsh;else delete i.short;
+    if(nfe.join('\n')!==(p.feats||[]).map(f=>varTxt(p,i.variant,f)).join('\n'))i.feats=nfe;else delete i.feats;
+    if(nsp.map(s=>s.join(': ')).join('\n')!==pspecs(p,i.variant,{qty:i.qty,unit:i.unit}).map(s=>s.join(': ')).join('\n'))i.specs=nsp;else delete i.specs;
     saveDraft();renderItems();close();toast(i.short!=null||i.feats||i.specs?'Ürün metni bu teklif için güncellendi':'Değişiklik yok')};
   setTimeout(()=>m.querySelector('#it-short').focus(),50)}
 function specLine(i){const p=PIDX[i.code];const nt=i.note||i.desc;if(nt){const t=nt.trim().replace(/[ \t]+/g,' ');return esc(t.length>520?t.slice(0,t.lastIndexOf(' ',515))+'…':t).replace(/\n/g,'<br>')}if(!p)return '';if(p.made){const t=(i.short??p.short??'').split('. ')[0];return esc(t.length>110?t.slice(0,t.lastIndexOf(' ',105))+'…':t)}
@@ -1600,7 +1612,7 @@ function detailPageHTML(i,no){const p=PIDX[i.code];const img=itemImg(i);
    <div><div class="p-sub">${esc(p.shape||p.sub)}</div><div class="p-name">${esc(i.name||p.name)}</div>${i.variant?`<div style="font-weight:600">${esc(i.varLabel||'Seçenek')}: ${esc(i.variant)}</div>`:''}
     ${i.note?`<div style="margin-top:6px;padding:6px 8px;background:#f7f2f0;border-left:3px solid #9a1b1f;font-size:11px"><b>Açıklama:</b> ${esc(i.note).replace(/\n/g,'<br>')}</div>`:''}
     ${(i.short??p.short)?`<div class="p-desc">${esc(i.short??varTxt(p,i.variant,p.short)).replace(/\n/g,'<br>')}</div>`:''}
-    ${(i.feats||p.feats).length?`<ul class="p-feat">${(i.feats||p.feats).slice(0,showDrw?5:8).map(f=>`<li>${esc(i.feats?f:varTxt(p,i.variant,f))}</li>`).join('')}</ul>`:''}
+    ${(i.feats||p.feats).length?`<ul class="p-feat">${(i.feats||p.feats.map(f=>varTxt(p,i.variant,f)).filter(Boolean)).slice(0,showDrw?5:8).map(f=>`<li>${esc(f)}</li>`).join('')}</ul>`:''}
     ${Q.opts.unitp&&!LUMP()?`<div class="p-qp"><div>Miktar<b>${qtyTxt(i)}</b></div><div>Birim fiyat (${modeLbl(i)})<b>${fmt(unitShow(i),i.cur)}</b></div>${Number(i.disc)?`<div>İskonto<b>%${Number(i.disc)}</b></div>`:''}</div>`:''}
    </div></div>
   ${specs.length?`<div><div class="p-h">Teknik özellikler</div><div class="p-specs"><div>${col(specs.slice(0,half))}</div><div>${col(specs.slice(half))}</div></div></div>`:''}
