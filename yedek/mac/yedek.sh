@@ -96,5 +96,7 @@ while IFS='|' read -r YOL EP TS; do
   indir uploads "$YOL" "$HEDEF/UrunResimleri/$YOL" "$EP" "$TS" < /dev/null && YENIDOSYA=$((YENIDOSYA + 1))
 done < "$TMP/resimler.txt"
 
+# Veri klasöründeki 90 günden eski günlük dosyalar silinir (son 90 gün kalır)
+find "$VERI" -type f -mtime +90 -delete 2>/dev/null || true
 yaz "Tamam: $SAYI kayıt ($ADET teklif, $MUSTERI müşteri), $YENI yeni/değişen teklif PDF'i, $YENIDOSYA yeni dosya$PDFHATA"
 bildir backup "$ADET" "$MUSTERI" "$YENI" "$PDFHATA" "$YENIDOSYA" "$SAYI"

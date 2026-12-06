@@ -432,7 +432,7 @@ input,select,textarea{border-radius:8px}
 button.kpi:hover{border-color:var(--muted)}
 .kpi .k{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .kpi .v{font:600 30px/1.1 var(--f-doc);font-variant-numeric:tabular-nums}
-.kpi .d{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi .d{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere;white-space:normal}
 .kpi.hot .v{color:var(--brand)}
 .pipe-pane{margin-bottom:14px}
 .pipe{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:12px 14px 14px}
@@ -658,7 +658,6 @@ table.oz td small{display:block;font-size:11.5px;color:var(--muted,#777);font-we
   #cats::-webkit-scrollbar,#subs::-webkit-scrollbar,#pcats::-webkit-scrollbar,#psubs::-webkit-scrollbar{display:none}
   #cats .chip,#subs .chip,#pcats .chip,#psubs .chip{flex:none;white-space:nowrap}
   table.resp td.c-act .c-by{flex-basis:100%}
-  table.resp td.c-act{flex-wrap:nowrap}
   table.resp td.c-act .btn{flex:1 1 0;min-width:0;white-space:nowrap}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mtop img,:root:not([data-theme="light"]) #ys-login img,:root:not([data-theme="light"]) #ys-newpw img,:root:not([data-theme="light"]) #ys-offline img{filter:brightness(0) invert(1)}}
@@ -1239,7 +1238,7 @@ function totals(){
   Object.values(g).forEach(t=>{const nr=t.net;t.gross=r2(t.gross);t.disc=r2(t.disc);t.net=r2(nr);t.total=NOVAT()?t.net:r2(nr*VR());t.vat=r2(t.total-t.net)});
   return g;
 }
-function ltHTML(i){if(LUMP())return '<span class="note">Toplu fiyat</span>';const n=lineNet(i);return `${!Number(i.net)?'<span class="np">Fiyat girin</span><br>':''}${fmt(showP(n,i),i.cur)}<div class="note" style="font-weight:400">${incl(i)?'KDV hariç '+fmt(n,i.cur):'KDV dahil '+fmt(n*VR(),i.cur)}</div>`}
+function ltHTML(i){if(LUMP())return '<span class="note">Toplu fiyat</span>';const n=lineNet(i);return `${!Number(i.net)?(i.free?'<span class="note">Ücretsiz</span><br>':'<span class="np">Fiyat girin</span><br>'):''}${fmt(showP(n,i),i.cur)}<div class="note" style="font-weight:400">${incl(i)?'KDV hariç '+fmt(n,i.cur):'KDV dahil '+fmt(n*VR(),i.cur)}</div>`}
 function itemImg(i,thumb){const p=PIDX[i.code];if(i.cimg)return i.cimg;if(i.gimg&&p&&(p.gallery||[]).includes(i.gimg))return i.gimg;if(!p)return '';const v=p.variants?.find(x=>x.v===i.variant);if(v?.img)return v.img;return thumb?thumbOf(p):(p.img||'')}
 async function shrinkImg(file,max=1100,q=0.82){const url=URL.createObjectURL(file);try{const im=await new Promise((r,j)=>{const x=new Image();x.onload=()=>r(x);x.onerror=j;x.src=url});
   const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
@@ -1580,7 +1579,7 @@ function specLine(i){const p=PIDX[i.code];const nt=noteOf(i)||i.desc;if(nt){cons
   const parts=[];if(i.variant)parts.push((i.varLabel||'Seçenek')+': '+i.variant);
   const pri=[/^(Dış )?[Öö]lçü|^Boyut/,/^Cam tipi/,/[Gg]üç(?! aralığı)|Nominal güç|Anma gücü|Isıtma kapasitesi/,/Isıtma alanı/,/^Yakıt/,/Set içeriği|Kaplama alanı|Çap seçenekleri|Taban|Sıcaklık dayanımı|Malzeme|Uzunluk|^İç cidar|^Boy$/];
   const skip=/^(Seri|Model|Garanti|Belge|Kontrol|Elektrik bağlantısı)$/;const used=new Set(i.variant?[i.varLabel||'Seçenek']:[]);
-  const PS=pspecs(p,i.variant,i);
+  const vlow=String(i.variant||'').toLocaleLowerCase('tr-TR');const PS=pspecs(p,i.variant,i).filter(x=>!vlow||String(x[1]).toLocaleLowerCase('tr-TR')!==vlow); // seçenekle aynı bilgi iki kez yazılmasın
   for(const re of pri){if(parts.length>=3)break;const s=PS.find(x=>re.test(x[0])&&!used.has(x[0]));if(s){used.add(s[0]);parts.push(s[0].replace(/ \(.*\)/,'')+': '+s[1])}}
   for(const s of PS){if(parts.length>=2)break;if(!skip.test(s[0])&&!used.has(s[0])){used.add(s[0]);parts.push(s[0]+': '+s[1])}}
   return esc(parts.join(' · '))}
@@ -1714,7 +1713,7 @@ async function buildPages(){if(!Q.date)Q.date=today();
   try{await withTimeout(document.fonts.ready,4000,'Yazı tipleri')}catch(e){}
   return {pages,no};
 }
-function missingPrices(){return LUMP()?(Number(Q.lump.amt)>0?0:1):ALL().filter(i=>!Number(i.net)).length}
+function missingPrices(){return LUMP()?(Number(Q.lump.amt)>0?0:1):ALL().filter(i=>!Number(i.net)&&!i.free).length}
 /* Fiyatı girilmemiş kalem varsa önizleme / kaydetme / PDF'e geçmeden uyar */
 function priceGate(what,again){
   const noRate=fxCurs().filter(c=>!rateOf(c));
@@ -1998,7 +1997,7 @@ async function _saveQuote(silent,noArchive){
   cur._base=baseSig(cur);
   if(cur===Q){saveDraft();markClean();bindQuoteFields()}
   if(!noArchive)scheduleArchive();
-  let note='';const lp=linkArgs(t);
+  let note='';const lp=(()=>{const keep=Q;Q=cur;try{return linkArgs(t)}finally{Q=keep}})(); // kayıt sırasında başka teklife geçildiyse de doğru teklif bağlanır
   if(cur.noLink){try{await CRM.unlinkQuote(cur.id)}catch(e){}}
   else if(lp){let lk=null;try{lk=await CRM.linkQuote(lp.q,lp.o)}catch(e){console.error(e);note=' · müşteri dosyasına işlenemedi'}
     if(lk){cur.newJob=false;if(lk.customerId!==cur.customerId||lk.jobId!==cur.jobId){cur.customerId=lk.customerId;cur.jobId=lk.jobId;
@@ -2393,7 +2392,7 @@ function openTrash(){
     b.disabled=true;
     try{
       if(k==='q'){
-        if(rs){await db.doc('quotes/'+id).mutate(d=>{if(!d)return;delete d.silindi;delete d.silinme;delete d.silen;return d});toast('Teklif geri alındı')}
+        if(rs){await db.doc('quotes/'+id).mutate(d=>{if(!d)return;delete d.silindi;delete d.silinme;delete d.silen;return d});toast('Teklif geri alındı');setTimeout(()=>{try{CRM.relinkQuote(id)}catch(e){}},800)}
         else{await db.doc('quotes/'+id).delete();try{await archive?.remove?.(id)}catch(err){toast('Teklif silindi; arşivdeki PDF silinemedi',4000)}toast('Teklif kalıcı olarak silindi')}
       }else await CRM.trashAction(k,id,cid,rs?'restore':'purge');
       setTimeout(()=>{draw();renderSaved()},300);
@@ -3805,6 +3804,20 @@ async function clearQuoteTrace(qid, keepCid, keepJid){
 }
 // Silinen (ya da dosyaya işlenmesi istenmeyen) teklifin izini bütün işlerden kaldırır.
 async function unlinkQuote(qid){ if(!db || !qid) return; await clearQuoteTrace(qid, null, null); }
+// Çöp kutusundan geri alınan teklifi bağlı olduğu işe yeniden işler (son teklif + durum)
+async function relinkQuote(qid){
+  if(!db || !qid) return;
+  for(const c of customers){
+    for(const j of jobsOf(c)){
+      const qs=(window.App? window.App.quotesFor(c.id,j.id):[]); if(!qs.some(x=>x.id===qid)) continue;
+      const so=restOffer(c.id,j.id,null); if(!so) continue;
+      const cur=j.sonTeklif; if(cur && cur.qid && cur.qid!==qid && (cur.tarih||"")>(so.tarih||"")) continue;
+      const jobs=jobsOf(freshC(c.id)).map(x=>x.id===j.id? {...x, sonTeklif:so, ...(["yeni","plan","kesif"].includes(x.durum)?{durum:"teklif"}:{})} : x);
+      try{ await saveJobs(c.id, jobs); }catch{}
+      return;
+    }
+  }
+}
 function orphanQuotes(c, jobs){
   const A=window.App; if(!A) return null;
   const ids=new Set(jobs.map(j=>j.id)); const qs=A.quotesFor(c.id,null).filter(q=>!ids.has(q.jobId));
@@ -3874,7 +3887,7 @@ window.CRM={
     return out; },
   trashAction,
   all:()=>customers, get:id=>freshC(id)||null, jobs:c=>c? jobsOf(c) : [],
-  search:searchCustomers, linkQuote, unlinkQuote,
+  search:searchCustomers, linkQuote, unlinkQuote, relinkQuote,
   ready:()=>loaded, writable:()=>writable,
   open:(id,jobId)=>{ if(freshC(id)) openCustomer(id,jobId||undefined); else toast("Müşteri dosyası bulunamadı"); },
   openNew:()=>openNew(),
