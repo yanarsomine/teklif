@@ -14,9 +14,21 @@ chmod +x "$DIR/yedek.sh" "$DIR/Simdi-Yedekle.command"
 echo ""
 echo "Teklif programına giriş yaptığınız bilgileri girin."
 echo "Şifre yazarken ekranda görünmez; Mac'in Anahtar Zinciri'nde güvenle saklanır."
-read -r -p "E-posta: " EMAIL
-read -r -s -p "Şifre: " PASS; echo ""
-[ -n "$EMAIL" ] && [ -n "$PASS" ] || { echo "E-posta ve şifre gerekli."; read -r -p "Kapatmak için Enter"; exit 1; }
+URL='https://kxwhxjwurzyhtdvcumap.supabase.co'
+KEY="$(grep -o "^KEY='[^']*'" "$SRC/yedek.sh" | cut -d"'" -f2)"
+OK=""
+for DENEME in 1 2 3; do
+  read -r -p "E-posta: " EMAIL
+  read -r -s -p "Şifre: " PASS; echo ""
+  [ -n "$EMAIL" ] && [ -n "$PASS" ] || { echo "E-posta ve şifre gerekli."; continue; }
+  # Girişi dene: bilgiler doğru mu? (şifre komut satırında görünmesin diye ortam değişkeniyle aktarılır)
+  GJ="$(mktemp)"; YS_PASS="$PASS" osascript -l JavaScript "$SRC/yardimci.js" giris "$EMAIL" > "$GJ"
+  if curl -sS -f -o /dev/null -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' --data-binary @"$GJ" 2>/dev/null; then
+    rm -f "$GJ"; OK=1; echo "Giriş doğrulandı."; break
+  fi
+  rm -f "$GJ"; echo "Giriş yapılamadı: e-posta/şifre hatalı ya da internet yok. Tekrar deneyin."
+done
+[ -n "$OK" ] || { echo "Kurulum tamamlanamadı."; read -r -p "Kapatmak için Enter"; exit 1; }
 printf '%s' "$EMAIL" > "$DIR/eposta.txt"
 security delete-generic-password -s 'YanarSomineTeklif' >/dev/null 2>&1
 security add-generic-password -s 'YanarSomineTeklif' -a "$EMAIL" -w "$PASS" -U >/dev/null || { echo "Anahtar Zinciri'ne kaydedilemedi."; exit 1; }

@@ -18,7 +18,7 @@ begin
   eur := ((xpath('/Tarih_Date/Currency[@CurrencyCode="EUR"]/ForexSelling/text()', x))[1]::text)::numeric;
   usd := ((xpath('/Tarih_Date/Currency[@CurrencyCode="USD"]/ForexSelling/text()', x))[1]::text)::numeric;
   d := to_date(t, 'DD.MM.YYYY');
-  if d is null or usd is null or eur is null or usd < 10 or usd > 500 or eur <= usd or eur > 500 then
+  if d is null or usd is null or eur is null or usd < 10 or usd > 500 or eur < usd * 0.5 or eur > usd * 3 or eur > 500 then
     raise exception 'TCMB değerleri beklenmedik: tarih % eur % usd %', t, eur, usd;
   end if;
   insert into public.docs(collection, id, data) values ('counter', 'rate', jsonb_build_object(

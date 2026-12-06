@@ -20,7 +20,7 @@ function run(a) {
     rows.filter(x => !(x.data && x.data.silindi)).forEach(x => {
       const d = x.data || {}, c = d.customer || {};
       const top = Object.keys(d.totals || {}).map(k => k + ' ' + Number(d.totals[k]).toFixed(2).replace('.', ',')).join(' + ');
-      out.push([d.no, d.date, c.name, c.contact, c.phone, c.email, c.project, (d.items || []).length, top, d.olusturan, x.updated_at].map(q).join(';'));
+      out.push([d.no, d.date, c.name, c.contact, c.phone ? '="' + c.phone + '"' : '', c.email, c.project, (d.items || []).length, top, d.olusturan, x.updated_at].map(q).join(';'));
     });
     yaz(a[2], out.join('\r\n'), true);
     return String(rows.length);

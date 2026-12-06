@@ -127,7 +127,7 @@ try {
         'Son teklif no' = $(if ($o -and $o.no) { $o.no } elseif ($jq.Count) { ($jq | Sort-Object { [string]$_.updated_at } -Descending | Select-Object -First 1).data.no } else { '' }); 'Teklif tarihi' = $(if ($o -and $o.tarih) { ([string]$o.tarih).Substring(0, [Math]::Min(10, ([string]$o.tarih).Length)) } else { '' })
         'Teklif tutarı' = $(if ($o -and $null -ne $o.tutar) { Para $o.tutar $opb } else { '' })
         'Anlaşılan satış tutarı' = $(if ($sv) { Para $sv.tutar $sv.pb } else { '' }); 'İskonto' = $isk; 'İskonto %' = $iskp
-        'Satış tarihi' = $(if ($j -and $j.satisTarihi) { ([string]$j.satisTarihi).Substring(0, 10) } else { '' })
+        'Satış tarihi' = $(if ($j -and $j.satisTarihi) { (([string]$j.satisTarihi) + '          ').Substring(0, 10).Trim() } else { '' })
         'Programdaki teklifler' = (($jq | ForEach-Object { $_.data.no }) -join ', ')
         'Dosyalar' = $(if ($jf.Count) { (@('kesif','teklif','foto','diger') | ForEach-Object { $t = $_; $n = @($jf | Where-Object { ([string]$_.data.tur) -eq $t -or ($t -eq 'diger' -and @('kesif','teklif','foto') -notcontains [string]$_.data.tur) }).Count; if ($n) { "$n $(@{kesif='keşif';teklif='teklif';foto='fotoğraf';diger='diğer'}[$t])" } }) -join ', ' } else { '' })
         'İş notları' = $(if ($j) { $j.notlar } else { $d.notlar })
@@ -160,7 +160,7 @@ try {
         $sat = '  SATIŞ: ' + (Para $j.satis.tutar $j.satis.pb)
         $opb = if ($j.sonTeklif) { if ($j.sonTeklif.pb -eq 'TL' -or -not $j.sonTeklif.pb) { 'TRY' } else { [string]$j.sonTeklif.pb } } else { '' }
         if ($j.sonTeklif -and $j.sonTeklif.tutar -and $opb -eq [string]$j.satis.pb) { $df = [double]$j.sonTeklif.tutar - [double]$j.satis.tutar; if ($df -gt 0.004) { $sat += ' (iskonto ' + (Para $df $j.satis.pb) + ', %' + ([Math]::Round($df / [double]$j.sonTeklif.tutar * 100, 1)).ToString([Globalization.CultureInfo]'tr-TR') + ')' } }
-        if ($j.satisTarihi) { $sat += '  satış tarihi: ' + ([string]$j.satisTarihi).Substring(0, 10) }
+        if ($j.satisTarihi) { $sat += '  satış tarihi: ' + (([string]$j.satisTarihi) + '          ').Substring(0, 10).Trim() }
       }
       $bilgi += "- $($j.baslik)  [$(if ($DURUM[[string]$j.durum]) { $DURUM[[string]$j.durum] } else { $j.durum })]$(if ($j.kesifTarihi) { '  keşif: ' + $j.kesifTarihi })$tek$sat"
     } }
@@ -216,6 +216,8 @@ try {
     }
   } catch { $pdfHata += ' (ürün resimleri indirilemedi: ' + $_.Exception.Message + ')' }
 
+  # Veri klasöründeki 90 günden eski günlük dosyalar (tum-veri, teklif listesi, iş listesi) silinir; son 90 gün kalır
+  try { Get-ChildItem -Path $VeriD -File -ErrorAction Stop | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-90) } | Remove-Item -Force -ErrorAction SilentlyContinue } catch { }
   Yaz (("Tamam: {0} kayıt ({1} teklif, {2} müşteri), {3} yeni/değişen teklif PDF'i, {4} yeni dosya" -f $sayi, @($rows).Count, $musteri, $yeni, $yeniDosya) + $pdfHata)
   Bildir 'backup' @{ teklif = @($rows).Count; musteri = $musteri; pdf = $yeni; dosya = $yeniDosya; kayit = $sayi; not = $pdfHata.Trim() }
 } catch {

@@ -25,7 +25,7 @@
         <div style="font-weight:700;font-size:17px">Müşteri ve teklif programına giriş</div>
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted,#6f6764)">E-posta<input id="ys-em" type="email" autocomplete="username" required style="padding:9px 10px;border:1px solid var(--line,#e4dedb);border-radius:8px;font:inherit;font-size:14px;color:inherit;background:var(--bg,#f6f4f2)"></label>
         <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted,#6f6764)">Şifre<input id="ys-pw" type="password" autocomplete="current-password" required style="padding:9px 10px;border:1px solid var(--line,#e4dedb);border-radius:8px;font:inherit;font-size:14px;color:inherit;background:var(--bg,#f6f4f2)"></label>
-        <button style="padding:10px;border:0;border-radius:8px;background:var(--brand,#9a1b1f);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Giriş yap</button>
+        <button style="padding:10px;border:0;border-radius:8px;background:var(--navy,#13233F);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Giriş yap</button>
         <div id="ys-lmsg" style="font-size:12.5px;color:var(--danger,#b42318);min-height:16px"></div>
         <button type="button" id="ys-forgot" style="align-self:flex-start;background:none;border:0;padding:6px 0;color:var(--brand,#9a1b1f);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline">Şifremi unuttum</button>
       </form>`;
@@ -33,7 +33,7 @@
       document.body.appendChild(o);
       o.querySelector('#ys-lf').addEventListener('submit', async e => {
         e.preventDefault();
-        const m = o.querySelector('#ys-lmsg'); m.textContent = 'Giriş yapılıyor…';
+        const m = o.querySelector('#ys-lmsg'); m.style.color = 'var(--danger,#b42318)'; m.textContent = 'Giriş yapılıyor…';
         const { error } = await sb.auth.signInWithPassword({ email: o.querySelector('#ys-em').value.trim(), password: o.querySelector('#ys-pw').value });
         if (error) m.textContent = 'E-posta veya şifre hatalı.';
       });
@@ -54,8 +54,10 @@
 
   /* Şifre yenileme: e-postadaki bağlantıyla dönen kullanıcıya yeni şifre formu */
   let recovering = /type=recovery/.test(location.hash || '');
+  let newPwP = null;
   function newPwUI() {
-    return new Promise(done => {
+    if (newPwP) return newPwP;
+    return newPwP = new Promise(done => {
       const o = document.createElement('div'); o.id = 'ys-newpw';
       o.style.cssText = 'position:fixed;inset:0;z-index:101;background:var(--bg,#f6f4f2);display:flex;align-items:center;justify-content:center';
       const inp = 'padding:9px 10px;border:1px solid var(--line,#e4dedb);border-radius:8px;font:inherit;font-size:14px;color:inherit;background:var(--bg,#f6f4f2)';
@@ -65,7 +67,7 @@
         <div style="font-weight:700;font-size:17px">Yeni şifre belirleyin</div>
         <label style="${lab}">Yeni şifre (en az 8 karakter)<input id="ys-np1" type="password" autocomplete="new-password" minlength="8" required style="${inp}"></label>
         <label style="${lab}">Yeni şifre (tekrar)<input id="ys-np2" type="password" autocomplete="new-password" minlength="8" required style="${inp}"></label>
-        <button style="padding:10px;border:0;border-radius:8px;background:var(--brand,#9a1b1f);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Şifreyi kaydet</button>
+        <button style="padding:10px;border:0;border-radius:8px;background:var(--navy,#13233F);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Şifreyi kaydet</button>
         <div id="ys-npm" style="font-size:12.5px;color:var(--danger,#b42318);min-height:16px"></div></form>`;
       document.body.appendChild(o);
       o.querySelector('form').addEventListener('submit', async e => {
@@ -82,9 +84,14 @@
     });
   }
 
+  let everSigned = null, signedOut = false;
   async function onSession(s) {
+    // Bu sekmede çıkış yapılıp yeniden (belki başka kullanıcıyla) girildiyse: eski kullanıcı bilgisi kalmasın diye sayfayı yenile
+    if (s && everSigned && signedOut) { location.reload(); return; }
+    if (s && session && session.user?.id === s.user?.id) { if (recovering) { recovering = false; await newPwUI(); } return; }
     session = s;
     if (!s) { loginUI(); return; }
+    everSigned = s.user?.id || 'x';
     if (recovering) { recovering = false; hideLogin(); await newPwUI(); }
     const { data, error } = await sb.from('profiles').select('role,name').eq('id', s.user.id).maybeSingle();
     if (error) { loginUI('Bağlantı hatası, sayfayı yenileyin.'); return; }
@@ -318,7 +325,7 @@
         <img src="logo.png" alt="Yanar Şömine" style="height:34px;width:auto;align-self:flex-start">
         <div style="font-weight:700;font-size:17px">Sunucuya bağlanılamadı</div>
         <div style="font-size:14px;line-height:1.5">Program açılamadı. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</div>
-        <button type="button" onclick="location.reload()" style="padding:10px;border:0;border-radius:8px;background:var(--brand,#9a1b1f);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Yenile</button></div>`;
+        <button type="button" onclick="location.reload()" style="padding:10px;border:0;border-radius:8px;background:var(--navy,#13233F);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Yenile</button></div>`;
       document.body.appendChild(o);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show();
@@ -327,7 +334,7 @@
   }
   const start = () => {
     sb.auth.getSession().then(({ data }) => onSession(data.session));
-    sb.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY') { recovering = true; if (!session) onSession(s); else newPwUI(); return; } if (ev === 'SIGNED_IN' && !session) onSession(s); if (ev === 'SIGNED_OUT') { session = null; loginUI(); } });
+    sb.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY') { recovering = true; if (!session) onSession(s); else newPwUI(); return; } if (ev === 'SIGNED_IN' && !session) onSession(s); if (ev === 'SIGNED_OUT') { session = null; if (everSigned) signedOut = true; loginUI(); } });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
