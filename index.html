@@ -539,7 +539,7 @@ button.kpi:hover{border-color:var(--muted)}
   .fabq:not([hidden]){display:flex;position:fixed;left:max(14px,env(safe-area-inset-left,0px));right:max(14px,env(safe-area-inset-right,0px));bottom:calc(var(--bnav) + 10px + env(safe-area-inset-bottom,0px));z-index:12;justify-content:space-between;padding:12px 16px;border-radius:12px;box-shadow:var(--shadow)}
 }
 /* kayıtlı teklifler – telefon ve tablette kart */
-@media (max-width:900px){
+@media (max-width:1100px){
   table.resp thead{display:none}
   table.resp,table.resp tbody{display:block}
   table.resp tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 14px;border-bottom:1px solid var(--line)}
@@ -662,16 +662,17 @@ table.oz td small{display:block;font-size:11.5px;color:var(--muted,#777);font-we
 :root[data-theme="dark"] .mtop img,:root[data-theme="dark"] #ys-login img,:root[data-theme="dark"] #ys-newpw img,:root[data-theme="dark"] #ys-offline img{filter:brightness(0) invert(1)}
 
 /* Denetim 3 tasarım */
-@media (max-width:900px){table.resp td.c-act .c-by{flex-basis:100%}table.resp td.c-act .btn{flex:1 1 0;min-width:0;white-space:nowrap}}
+@media (max-width:1100px){table.resp td.c-act .c-by{flex-basis:100%}table.resp td.c-act .btn{flex:1 1 0;min-width:0;white-space:nowrap}}
 @media (max-width:700px){
   #grid,.grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}
   .card .ph{aspect-ratio:1/1}
   .card .nm{font-size:12.5px;line-height:1.25}
-  .it .nrow input[data-f="name"],.it .nm{white-space:normal}
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #ys-login button:not(#ys-forgot),:root:not([data-theme="light"]) #ys-newpw button,:root:not([data-theme="light"]) #ys-offline button{background:#2E6CB0!important}}
 :root[data-theme="dark"] #ys-login button:not(#ys-forgot),:root[data-theme="dark"] #ys-newpw button,:root[data-theme="dark"] #ys-offline button{background:#2E6CB0!important}
 @media (min-width:901px) and (max-width:1100px){.fabq:not([hidden]){left:calc(240px + 14px)!important}.toast{left:calc(50% + 120px)}}
+@media (max-width:700px){.toast{left:16px;right:16px;transform:none;max-width:none;text-align:center}}
+.pm .noimgs{display:block;width:40px;height:40px;border-radius:6px;background:var(--soft)}
 /* PDF sayfaları ve önizleme: teklif formatı aynen kalır */
 .page,.pvp{--bg:#f4f1ec;--panel:#ffffff;--ink:#1f1a18;--muted:#6e6661;--line:#e3ddd6;--soft:#eeeae3;--brand:#9a1b1f;--brand-ink:#fff;--brand-soft:#f6e7e5;
   --ok:#2f7a4a;--warn:#9a6208;--danger:#b42318;--f-ui:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;--f-doc:"Spectral",Georgia,"Times New Roman",serif}
@@ -1089,7 +1090,7 @@ table.list th,.list th{font-size:11px;letter-spacing:.06em;text-transform:upperc
     <div class="actions"><button class="btn pri" id="ssave">Ayarları kaydet</button><span class="note" id="snote2"></span></div>
     <div class="sec" id="restore-sec"><h3>Yedekten geri yükle</h3>
       <p class="note" style="margin:0 0 8px">Gün sonu yedeğindeki <b>Yedekler\Veri\tum-veri-TARİH.json</b> dosyasını seçin. Önce ne yapılacağı gösterilir, onay vermeden hiçbir şey değişmez.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="file" id="rs-file" accept=".json,application/json" data-nocap><span class="note" id="rs-note"></span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="btn" style="cursor:pointer">Yedek dosyası seç (tum-veri-….json)<input type="file" id="rs-file" accept=".json,application/json" data-nocap hidden></label><span class="note" id="rs-note"></span></div>
       <div id="rs-plan" style="margin-top:10px"></div>
     </div>
   </div>
@@ -1255,8 +1256,10 @@ async function shrinkImg(file,max=1100,q=0.82){const url=URL.createObjectURL(fil
   c.getContext('2d').drawImage(im,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b),'image/jpeg',q))}finally{URL.revokeObjectURL(url)}}
 function blobToDataURL(b){return new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}
 /* Kalem adı: uzun adlar alt satıra geçer (tek satırlık görünüm, Enter yeni satır açmaz) */
-function fitName(t){t.style.height='auto';t.style.height=t.scrollHeight+'px'}
-document.addEventListener('input',e=>{if(e.target.classList?.contains('nmin'))fitName(e.target)});
+function fitName(t){if(!t.offsetParent){t.style.height='';return}t.style.height='auto';t.style.height=t.scrollHeight+'px'}
+/* Liste gizliyken (Ürünler sekmesi, başka ekran) ölçülemez: görünür olduğunda yeniden ölç */
+if(window.ResizeObserver){const ro=new ResizeObserver(()=>document.querySelectorAll('#items textarea.nmin').forEach(fitName));document.addEventListener('DOMContentLoaded',()=>{const el=document.getElementById('items');if(el)ro.observe(el)});const el0=document.getElementById('items');if(el0)ro.observe(el0)}
+document.addEventListener('input',e=>{const t=e.target;if(!t.classList?.contains('nmin'))return;if(/[\r\n]/.test(t.value)){const p=t.selectionStart;t.value=t.value.replace(/\s*[\r\n]+\s*/g,' ');try{t.setSelectionRange(p,p)}catch(_){}}fitName(t)},true);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList?.contains('nmin')){e.preventDefault();e.target.blur()}});
 window.addEventListener('resize',()=>document.querySelectorAll('textarea.nmin').forEach(fitName));
 function renderItems(){
@@ -1316,7 +1319,7 @@ function renderPkg(){
    <h3 style="margin:14px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)">Pakete dahil malzemeler (${n} seçili)</h3>
    <div style="display:grid;gap:6px">${mats.map(p=>{const m=(k.mats||{})[p.code];return `<div class="pm ${m?'on':''}" data-mc="${esc(p.code)}">
      <input type="checkbox" data-m="sel" ${m?'checked':''} aria-label="${esc(p.name)}">
-     ${thumbOf(p)?`<img src="${esc(thumbOf(p))}" alt="">`:'<span></span>'}
+     ${thumbOf(p)?`<img src="${esc(thumbOf(p))}" alt="">`:'<span class="noimgs" aria-hidden="true"></span>'}
      <div style="min-width:0"><div style="font-weight:600;font-size:12.5px">${esc(p.name)}</div>
       ${m?`<div class="c">${p.variants?.length?`<select data-m="variant">${p.variants.map(v=>`<option ${v.v===m.variant?'selected':''}>${esc(v.v)}</option>`).join('')}</select>`:''}
        <input data-m="qty" type="number" min="0" step="any" value="${esc(m.qty??'')}" placeholder="Miktar" style="width:80px"> <span class="note">${esc(p.unit||'adet')}</span></div>`:''}</div></div>`}).join('')}</div>
@@ -1444,7 +1447,7 @@ function renderBaca(){
   $('#pn-baca').innerHTML=`<p class="note" style="margin:0 0 10px">Şömine teklifine eklenecek baca ve ısı odası işlerini seçin. Seçtikleriniz teklif kalemlerine eklenir, PDF'te fotoğraf ve kullanılan malzemelerle ayrı sayfada görünür. Fiyatlar KDV hariç gelir, istediğiniz gibi değiştirebilirsiniz.</p>
    <div style="display:grid;gap:8px">${list.map(p=>{const i=Q.items.find(x=>x.code===p.code);return `<div class="pm ${i?'on':''}" data-bc="${esc(p.code)}" style="align-items:start">
      <input type="checkbox" data-b="sel" ${i?'checked':''} aria-label="${esc(p.name)}" style="margin-top:4px">
-     ${thumbOf(p)?`<img src="${esc(thumbOf(p))}" alt="">`:'<span></span>'}
+     ${thumbOf(p)?`<img src="${esc(thumbOf(p))}" alt="">`:'<span class="noimgs" aria-hidden="true"></span>'}
      <div style="min-width:0"><div style="font-weight:600;font-size:13px">${esc(p.name)}</div><div class="note">${esc(p.short.split('. ')[0])}.</div>
       ${i?`<div class="c">${p.variants?.length?`<span class="note" style="font-weight:600">${esc(p.varLabel||'Seçenek')}:</span><select data-b="variant">${p.variants.map(v=>`<option ${v.v===i.variant?'selected':''}>${esc(v.v)}</option>`).join('')}</select>${varNoPrice(p,i.variant)}`:''}
        <input data-b="qty" type="number" min="0" step="any" value="${esc(i.qty)}" style="width:70px"> <span class="note">${esc(p.unit)}</span>
@@ -2408,7 +2411,7 @@ function openTrash(){
     b.disabled=true;
     try{
       if(k==='q'){
-        if(rs){await db.doc('quotes/'+id).mutate(d=>{if(!d)return;delete d.silindi;delete d.silinme;delete d.silen;return d});toast('Teklif geri alındı');setTimeout(()=>{try{CRM.relinkQuote(id)}catch(e){}},800)}
+        if(rs){await db.doc('quotes/'+id).mutate(d=>{if(!d)return;delete d.silindi;delete d.silinme;delete d.silen;return d});toast('Teklif geri alındı');(async()=>{for(let k=0;k<20;k++){await new Promise(r=>setTimeout(r,500));const q=QUOTES.find(x=>x.id===id&&!x.silindi);if(q&&window.App&&App.quotesFor&&(!q.customerId||App.quotesFor(q.customerId,q.jobId).some(x=>x.id===id))){try{await CRM.relinkQuote(id)}catch(e){}return}}})()}
         else{await db.doc('quotes/'+id).delete();try{await archive?.remove?.(id)}catch(err){toast('Teklif silindi; arşivdeki PDF silinemedi',4000)}toast('Teklif kalıcı olarak silindi')}
       }else await CRM.trashAction(k,id,cid,rs?'restore':'purge');
       setTimeout(()=>{draw();renderSaved()},300);
