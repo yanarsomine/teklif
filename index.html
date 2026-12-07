@@ -496,6 +496,7 @@ button.kpi:hover{border-color:var(--muted)}
 .ckv dt{color:var(--muted)}
 .ckv dd{margin:0;min-width:0;overflow-wrap:anywhere;user-select:text}
 .cnote{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14.5px}
+.csec.sozlu .szrow{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:6px}
 .csec{display:flex;flex-direction:column;gap:10px}
 .csec h3{font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
@@ -2657,7 +2658,7 @@ const freshC = id => customers.find(x=>x.id===id);
 
 /* ---------- Filtering ---------- */
 function haystack(c){
-  const js=jobsOf(c).map(j=>[j.baslik,j.urun,arr(j.somineTipi).join(" "),arr(j.hazneTipi).join(" "),j.kesifNotu,j.notlar,j.il,j.ilce,j.adres].join(" ")).join(" ");
+  const js=jobsOf(c).map(j=>[j.baslik,j.urun,arr(j.somineTipi).join(" "),arr(j.hazneTipi).join(" "),j.kesifNotu,j.notlar,j.sozlu&&j.sozlu.aciklama,j.il,j.ilce,j.adres].join(" ")).join(" ");
   return norm([c.ad,c.firma,c.telefon,digits(c.telefon),c.eposta,c.il,c.ilce,c.mahalle,c.adres,c.kod,c.notlar,js].join(" | "));
 }
 function matchLoc(c){
@@ -2991,6 +2992,44 @@ function askSale(j){return new Promise(res=>{
   m.querySelector('#sl-x').onclick=()=>done(null);m.addEventListener('click',e=>{if(e.target===m)done(null)});
   m.querySelector('form').onsubmit=e=>{e.preventDefault();const v=Number(t.value);if(!(v>0)){t.focus();d.textContent='Satış tutarını yazın.';return}done({tutar:Math.round(v*100)/100,pb:pb.value,tarih:nowISO()})};
 })}
+/* Sözlü teklif: keşiften sonra yazılı teklif verilmeden söylenen fiyat (j.sozlu={tutar,pb,kdv,tarih,aciklama}); son teklif olarak sayılır */
+const sozluTxt=s=>s? fmtMoney(s.tutar,s.pb)+(s.kdv==="excl"?" + KDV":" KDV dahil") : "";
+function sozluOf(j){ const s=j&&j.sozlu; if(!s||!(Number(s.tutar)>=0)||s.tutar===""||s.tutar==null) return null;
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s.tarih||""); const t=m? new Date(+m[1],+m[2]-1,+m[3],12).toISOString() : (s.tarih||nowISO());
+  return {tutar:Number(s.tutar), pb:s.pb||"TRY", tarih:t, no:"Sözlü teklif", sozlu:true}; }
+function askSozlu(j){return new Promise(res=>{
+  const s=j.sozlu||{}, d0=new Date(), td=d0.getFullYear()+"-"+String(d0.getMonth()+1).padStart(2,"0")+"-"+String(d0.getDate()).padStart(2,"0");
+  const m=document.createElement("div");m.className="modal";
+  m.innerHTML=`<form class="dlg" style="max-width:480px"><h2 style="margin:0;font-size:17px">Sözlü teklif · ${esc(j.baslik||"İş")}</h2>
+   <p class="note" style="margin:0">Yazılı teklif vermeden müşteriye söylediğiniz fiyatı yazın. İş "Teklif verildi" olur; Panel, aylık özet ve satış tutarı bu fiyatı kullanır. Sonradan yazılı teklif hazırlarsanız o geçerli olur.</p>
+   <div class="fields"><div class="f"><label for="sz-t">Verilen fiyat</label><input id="sz-t" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(s.tutar??"")}"></div>
+    <div class="f"><label for="sz-pb">Para birimi</label><select id="sz-pb">${["TRY","EUR","USD"].map(c=>`<option value="${c}" ${(s.pb||"TRY")===c?"selected":""}>${{TRY:"Türk Lirası",EUR:"Euro",USD:"Amerikan Doları"}[c]}</option>`).join("")}</select></div>
+    <div class="f"><label for="sz-k">KDV</label><select id="sz-k"><option value="incl" ${s.kdv!=="excl"?"selected":""}>KDV dahil</option><option value="excl" ${s.kdv==="excl"?"selected":""}>KDV hariç</option></select></div>
+    <div class="f"><label for="sz-d">Tarih</label><input id="sz-d" type="date" value="${esc(s.tarih||td)}"></div></div>
+   <div class="f"><label for="sz-a">Açıklama (neler dahil: ürün, montaj, baca, nakliye…)</label><textarea id="sz-a" rows="4" style="width:100%;min-height:90px">${esc(s.aciklama||"")}</textarea></div>
+   <p class="note" id="sz-e" style="margin:0;font-weight:600;color:var(--bad,#b42318)"></p>
+   <div class="askb"><button class="btn" type="button" id="sz-x">Vazgeç</button><button class="btn pri" type="submit">Kaydet</button></div></form>`;
+  document.body.appendChild(m);
+  const t=m.querySelector("#sz-t");setTimeout(()=>{t.focus();t.select()},50);
+  const done=v=>{m.remove();res(v)};
+  m.querySelector("#sz-x").onclick=()=>done(null);m.addEventListener("click",e=>{if(e.target===m)done(null)});
+  m.querySelector("form").onsubmit=e=>{e.preventDefault();const v=Number(t.value);if(t.value===""||!(v>=0)){t.focus();m.querySelector("#sz-e").textContent="Verdiğiniz fiyatı yazın.";return}
+    const dt=m.querySelector("#sz-d").value; done({tutar:Math.round(v*100)/100,pb:m.querySelector("#sz-pb").value,kdv:m.querySelector("#sz-k").value,tarih:/^\d{4}-\d{2}-\d{2}$/.test(dt)?dt:td,aciklama:m.querySelector("#sz-a").value.trim(),kayit:nowISO()})};
+})}
+async function editSozlu(c,j){
+  const sz=await askSozlu(j); if(!sz) return;
+  const jobs=jobsOf(freshC(c.id)).map(x=>{ if(x.id!==j.id) return x; const n={...x,sozlu:sz,guncelleme:nowISO()}; const so=sozluOf(n), cur=x.sonTeklif;
+    if(!cur || cur.sozlu || !cur.qid || (cur.tarih||"")<=so.tarih) n.sonTeklif=so;
+    if(["yeni","plan","kesif"].includes(n.durum||"yeni")) n.durum="teklif"; return n; });
+  try{ await saveJobs(c.id,jobs); toast("Sözlü teklif kaydedildi"); }catch(ex){ toast(writeErr(ex)); }
+}
+async function delSozlu(c,j){
+  if(!confirm("Sözlü teklif silinsin mi?")) return;
+  const jobs=jobsOf(freshC(c.id)).map(x=>{ if(x.id!==j.id) return x; const {sozlu,...n}=x; n.guncelleme=nowISO();
+    if(x.sonTeklif&&x.sonTeklif.sozlu){ const so=restOffer(c.id,x.id,null,true); n.sonTeklif=so; if(!so&&n.durum==="teklif") n.durum=n.kesifTarihi?"kesif":"yeni"; }
+    return n; });
+  try{ await saveJobs(c.id,jobs); toast("Sözlü teklif silindi"); }catch(ex){ toast(writeErr(ex)); }
+}
 function jobForm(c, j){
   const isNew=!j;
   j=j||{};
@@ -3122,7 +3161,7 @@ function jobDetail(c,j,jobs){
     const q=[j.adres,j.ilce||c.ilce,j.il||c.il].filter(Boolean).join(", ");
     if(q) row("Harita", el("a",{href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q),target:"_blank",rel:"noopener"},"İşin adresini haritada aç ↗"));
   } else row("Konum", "Müşterinin adresi");
-  if(j.sonTeklif) row("Son teklif", `${fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb)} · ${fmtDate(j.sonTeklif.tarih)}`);
+  if(j.sonTeklif) row("Son teklif", `${fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb)} · ${fmtDate(j.sonTeklif.tarih)}${j.sonTeklif.sozlu?" · sözlü":""}`);
   if(st==="satis"){
     const sv=j.satis, o=j.sonTeklif, df=sv&&o&&(sv.pb===(o.pb==="TL"?"TRY":(o.pb||"TRY")))?Number(o.tutar)-Number(sv.tutar):0;
     const ed=writable? el("button",{class:"btn sm ghost",type:"button",style:"margin-left:8px",onclick:async()=>{ const sale=await askSale(j); if(!sale) return;
@@ -3131,6 +3170,12 @@ function jobDetail(c,j,jobs){
   }
   row("Açılış", fmtDate(j.olusturma));
   box.append(kv);
+  if(j.sozlu){ const sz=j.sozlu; box.append(el("div",{class:"csec sozlu"},el("h3",{},"Sözlü teklif"),
+      el("div",{class:"szrow"},el("b",{text:sozluTxt(sz)}),el("span",{class:"hint",text:" · "+fmtDate(sz.tarih)}),
+        writable? el("span",{style:"margin-left:auto;display:inline-flex;gap:4px"},el("button",{class:"btn sm ghost",type:"button",onclick:()=>editSozlu(c,j)},"Düzenle"),
+          el("button",{class:"btn sm ghost",type:"button",onclick:()=>delSozlu(c,j)},"Sil")):null),
+      sz.aciklama? el("div",{class:"cnote",text:sz.aciklama}) : null)); }
+  else if(writable) box.append(el("div",{class:"csec"},el("button",{class:"btn sm",type:"button",onclick:()=>editSozlu(c,j)},"＋ Sözlü teklif ekle"),el("span",{class:"hint",text:"  Yazılı teklif vermeden söylediğiniz fiyat ve açıklama"})));
   if(j.kesifNotu) box.append(el("div",{class:"csec"},el("h3",{},"Keşif notları"),el("div",{class:"cnote",text:j.kesifNotu})));
   if(j.notlar) box.append(el("div",{class:"csec"},el("h3",{},"İş notları"),el("div",{class:"cnote",text:j.notlar})));
 
@@ -3680,7 +3725,7 @@ async function deleteFile(c,f,btn){
     let jobs=jobs0;
     if(f.tur==="teklif"){
       const lo=remaining.filter(x=>fileJobId(x,jobs0)===jid && x.tur==="teklif" && x.tutar!=null && x.tutar!=="").sort((a,b)=>(b.tarih||"").localeCompare(a.tarih||""))[0];
-      jobs=jobs0.map(x=>x.id===jid? {...x, sonTeklif: (x.sonTeklif&&x.sonTeklif.qid)? x.sonTeklif : lo? {tutar:lo.tutar,pb:lo.pb,tarih:lo.tarih} : null} : x);
+      jobs=jobs0.map(x=>x.id===jid? {...x, sonTeklif: (x.sonTeklif&&(x.sonTeklif.qid||x.sonTeklif.sozlu))? x.sonTeklif : lo? {tutar:lo.tutar,pb:lo.pb,tarih:lo.tarih} : null} : x);
     }
     await saveJobs(c.id, jobs, {dosyaSayisi:remaining.length});
     state.confirmFile=null; toast("Dosya silindi");
@@ -3705,19 +3750,19 @@ async function deleteCustomer(c,btn){
 /* ---------- CSV ---------- */
 async function exportCsv(){
   if(!downloads){ toast("Bu görünümde indirme kullanılamıyor"); return; }
-  const head=["Dosya no","Ad soyad","Firma/proje","Telefon","E-posta","İl","İlçe","Mahalle","Adres","Kaynak","İş","Durum","Ürün/kapsam","Şömine tipi","Hazne tipi","Keşif tarihi","Keşif notu","Son teklif no","Teklif tarihi","Teklif tutarı","Anlaşılan satış tutarı","İskonto","Satış tarihi","İşin konumu","İş notları"];
+  const head=["Dosya no","Ad soyad","Firma/proje","Telefon","E-posta","İl","İlçe","Mahalle","Adres","Kaynak","İş","Durum","Ürün/kapsam","Şömine tipi","Hazne tipi","Keşif tarihi","Keşif notu","Son teklif no","Teklif tarihi","Teklif tutarı","Anlaşılan satış tutarı","İskonto","Satış tarihi","İşin konumu","İş notları","Sözlü teklif"];
   const q=v=>{ v=v==null?"":String(v); return /[";\n]/.test(v)? '"'+v.replace(/"/g,'""')+'"' : v; };
   const lines=[head.join(";")];
   for(const c of filtered()){
     const tel=v=>v?'="'+String(v).replace(/"/g,'')+'"':'';
     const base=[c.kod,c.ad,c.firma,tel(c.telefon),c.eposta,c.il,c.ilce,c.mahalle,c.adres,c.kaynak];
     const jobs=jobsOf(c);
-    if(!jobs.length) lines.push([...base,...Array(16).fill("")].map(q).join(";"));
+    if(!jobs.length) lines.push([...base,...Array(17).fill("")].map(q).join(";"));
     for(const j of jobs) lines.push([...base, j.baslik, ST[j.durum||"yeni"], j.urun, arr(j.somineTipi).join(", "), arr(j.hazneTipi).join(", "), fmtDate(j.kesifTarihi), j.kesifNotu||"", j.sonTeklif?.no||(()=>{try{const L=(typeof QUOTES!=="undefined"?QUOTES:[]).filter(x=>!x.silindi&&(x.id===j.sonTeklif?.qid||x.jobId===j.id)).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));return L[0]?.no||""}catch(e){return ""}})(), j.sonTeklif?.tarih? fmtDate(j.sonTeklif.tarih):"", j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"",
       j.durum==="satis"&&j.satis? fmtMoney(j.satis.tutar,j.satis.pb):"",
       (()=>{const o=j.sonTeklif,sv=j.durum==="satis"&&j.satis;if(!o||!sv||!(Number(o.tutar)>0))return "";const opb=o.pb==="TL"||!o.pb?"TRY":o.pb;if(opb!==sv.pb)return "";const df=Number(o.tutar)-Number(sv.tutar);return Math.abs(df)>0.004? fmtMoney(df,sv.pb)+" (%"+(df/Number(o.tutar)*100).toLocaleString("tr-TR",{maximumFractionDigits:1})+")":""})(),
       j.durum==="satis"&&j.satisTarihi? fmtDate(j.satisTarihi):"",
-      (j.il||j.ilce||j.adres)? [j.adres,jobIlce(c,j),jobIl(c,j)].filter(Boolean).join(", ") : "", j.notlar||""].map(q).join(";"));
+      (j.il||j.ilce||j.adres)? [j.adres,jobIlce(c,j),jobIl(c,j)].filter(Boolean).join(", ") : "", j.notlar||"", j.sozlu? [sozluTxt(j.sozlu),fmtDate(j.sozlu.tarih),j.sozlu.aciklama].filter(Boolean).join(" · ") : ""].map(q).join(";"));
   }
   try{ await downloads.save({filename:"musteriler-"+new Date().toISOString().slice(0,10)+".csv", data:"﻿"+lines.join("\r\n")}); }
   catch(e){ if(e?.code!=="declined") toast("İndirilemedi"); }
@@ -3807,9 +3852,11 @@ async function linkQuote(q, o){
   return {customerId:c.id, jobId:jid, created:false, ad:c.ad||name};
 }
 // Bir işin, verilen teklif dışındaki en yeni program teklifi (yoksa null)
-function restOffer(cid, jid, qid){
+function restOffer(cid, jid, qid, noSozlu){
   const r=(window.App? window.App.quotesFor(cid,jid) : []).filter(x=>x.id!==qid).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""))[0];
-  if(!r) return null; const ks=Object.keys(r.totals||{}); if(!ks.length) return null;
+  const sz=noSozlu? null : (()=>{try{return sozluOf(jobsOf(freshC(cid)).find(x=>x.id===jid))}catch(e){return null}})();
+  const ks=r? Object.keys(r.totals||{}) : []; if(!r||!ks.length) return sz;
+  if(sz && sz.tarih>(r.updatedAt||"")) return sz;
   const am=(r.offer && r.offer.tutar!=null)? r.offer : {tutar:r.totals[ks[0]], pb:ks[0]};
   const o={tutar:am.tutar, pb:am.pb, tarih:r.updatedAt||nowISO(), no:r.no, qid:r.id}; if(ks.length>1) o.totals=r.totals; return o;
 }

@@ -163,6 +163,7 @@ try {
         if ($j.satisTarihi) { $sat += '  satış tarihi: ' + (([string]$j.satisTarihi) + '          ').Substring(0, 10).Trim() }
       }
       $bilgi += "- $($j.baslik)  [$(if ($DURUM[[string]$j.durum]) { $DURUM[[string]$j.durum] } else { $j.durum })]$(if ($j.kesifTarihi) { '  keşif: ' + $j.kesifTarihi })$tek$sat"
+      if ($j.sozlu -and $null -ne $j.sozlu.tutar) { $bilgi += '    sözlü teklif: ' + (Para $j.sozlu.tutar $j.sozlu.pb) + $(if ($j.sozlu.kdv -eq 'excl') { ' + KDV' } else { ' KDV dahil' }) + $(if ($j.sozlu.tarih) { '  tarih: ' + $j.sozlu.tarih } else { '' }) + $(if ($j.sozlu.aciklama) { '  açıklama: ' + (([string]$j.sozlu.aciklama) -replace '\s*[\r\n]+\s*', ' / ') } else { '' }) }
     } }
     if ($d.notlar) { $bilgi += ''; $bilgi += "Notlar: $($d.notlar)" }
     $bilgi += ''; $bilgi += "Yedek tarihi: $(Get-Date -Format 'dd.MM.yyyy HH:mm')"

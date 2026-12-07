@@ -67,7 +67,9 @@ function run(a) {
         (j.sonTeklif ? '  son teklif: ' + (j.sonTeklif.no ? j.sonTeklif.no + ' ' : '') + (j.sonTeklif.tutar != null ? '(' + para(j.sonTeklif.tutar, j.sonTeklif.pb) + ')' : '') : '') +
         (j.durum === 'satis' && j.satis ? (() => { let t = '  SATIŞ: ' + para(j.satis.tutar, j.satis.pb); const o = j.sonTeklif, opb = o ? (o.pb === 'TL' || !o.pb ? 'TRY' : o.pb) : '';
           if (o && o.tutar && opb === j.satis.pb) { const df = Number(o.tutar) - Number(j.satis.tutar); if (df > 0.004) t += ' (iskonto ' + para(df, j.satis.pb) + ', %' + (Math.round(df / Number(o.tutar) * 1000) / 10).toString().replace('.', ',') + ')'; }
-          if (j.satisTarihi) t += '  satış tarihi: ' + String(j.satisTarihi).slice(0, 10); return t; })() : '')));
+          if (j.satisTarihi) t += '  satış tarihi: ' + String(j.satisTarihi).slice(0, 10); return t; })() : '')) &&
+        (j.sozlu && j.sozlu.tutar != null ? b.push('    sözlü teklif: ' + para(j.sozlu.tutar, j.sozlu.pb) + (j.sozlu.kdv === 'excl' ? ' + KDV' : ' KDV dahil') +
+          (j.sozlu.tarih ? '  tarih: ' + j.sozlu.tarih : '') + (j.sozlu.aciklama ? '  açıklama: ' + String(j.sozlu.aciklama).replace(/\s*[\r\n]+\s*/g, ' / ') : '')) : 0));
       if (d.notlar) b.push('', 'Notlar: ' + d.notlar);
       const z = new Date(); b.push('', 'Yedek tarihi: ' + iki(z.getDate()) + '.' + iki(z.getMonth() + 1) + '.' + z.getFullYear() + ' ' + iki(z.getHours()) + ':' + iki(z.getMinutes()));
       yaz(cd + '/Müşteri bilgileri.txt', b.join('\n'), true);
