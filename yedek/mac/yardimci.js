@@ -59,7 +59,47 @@ function run(a) {
     custs.forEach(c => {
       const d = c.data; let n = temiz(d.ad); const tek = n && say[n.toLocaleLowerCase('tr')] === 1; n = n || 'İsimsiz müşteri';
       if (!tek) n += ' - ' + (temiz(d.kod) || c.id.slice(0, 6));
-      kl[c.id] = n; const cd = MUS + '/' + n; klasor(cd);
+      kl[c.id] = n;
+    });
+    // Adı değişen müşterinin eski klasörü yeni adlı klasöre taşınır (.musteri-kimligi; yoksa telefon ya da teklif numaraları)
+    try {
+      const fm = $.NSFileManager.defaultManager, var_ = p => fm.fileExistsAtPath(p);
+      const ls = p => { const r = fm.contentsOfDirectoryAtPathError(p, null); return r ? ObjC.deepUnwrap(r) || [] : []; };
+      const isDir = p => { const d = Ref(); return fm.fileExistsAtPathIsDirectory(p, d) && d[0]; };
+      const rak = t => { const r = String(t || '').replace(/\D/g, ''); return r.length > 10 ? r.slice(-10) : r; };
+      const adlar = {}; Object.values(kl).forEach(v => adlar[v.toLocaleLowerCase('tr')] = 1);
+      const tel = {}; custs.forEach(c => { const t = rak(c.data.telefon); if (t.length >= 7) tel[t] = (t in tel) ? '' : c.id; });
+      const qc = {}; all.filter(x => x.collection === 'quotes' && x.data && x.data.customerId && x.data.no).forEach(q => qc[temiz(q.data.no).toLocaleLowerCase('tr')] = q.data.customerId);
+      const birlestir = (eski, yeni) => {
+        if (!var_(yeni)) { fm.moveItemAtPathToPathError(eski, yeni, null); return; }
+        const gez = rel => ls(eski + rel).forEach(ad => {
+          const r = rel + '/' + ad, e = eski + r, h = yeni + r;
+          if (isDir(e)) { klasor(h); gez(r); return; }
+          if (r === '/.musteri-kimligi' || r === '/Müşteri bilgileri.txt') { fm.removeItemAtPathError(e, null); return; }
+          if (var_(h)) {
+            const te = ObjC.unwrap(fm.attributesOfItemAtPathError(e, null).objectForKey('NSFileModificationDate').timeIntervalSince1970),
+              th = ObjC.unwrap(fm.attributesOfItemAtPathError(h, null).objectForKey('NSFileModificationDate').timeIntervalSince1970);
+            if (te > th) { fm.removeItemAtPathError(h, null); fm.moveItemAtPathToPathError(e, h, null); } else fm.removeItemAtPathError(e, null);
+          } else fm.moveItemAtPathToPathError(e, h, null);
+        });
+        gez('');
+        const kalan = p => ls(p).some(ad => isDir(p + '/' + ad) ? kalan(p + '/' + ad) : true);
+        if (!kalan(eski)) fm.removeItemAtPathError(eski, null);
+      };
+      ls(MUS).forEach(ad => {
+        const dz = MUS + '/' + ad; if (ad[0] === '_' || ad[0] === '.' || !isDir(dz) || adlar[ad.toLocaleLowerCase('tr')]) return;
+        let id = null;
+        if (var_(dz + '/.musteri-kimligi')) id = oku(dz + '/.musteri-kimligi').trim();
+        else {
+          if (var_(dz + '/Müşteri bilgileri.txt')) { const l = oku(dz + '/Müşteri bilgileri.txt').split(/\r?\n/).find(x => /^Telefon:/.test(x)); const t = rak(l); if (t.length >= 7 && tel[t]) id = tel[t]; }
+          if (!id) { const ids = [...new Set(ls(dz + '/Teklifler').filter(f => /\.pdf$/i.test(f)).map(f => qc[f.replace(/\.pdf$/i, '').toLocaleLowerCase('tr')]).filter(Boolean))]; if (ids.length === 1) id = ids[0]; }
+        }
+        if (id && kl[id] && kl[id] !== ad) birlestir(dz, MUS + '/' + kl[id]);
+      });
+    } catch (e) { }
+    custs.forEach(c => {
+      const d = c.data, n = kl[c.id]; const cd = MUS + '/' + n; klasor(cd);
+      if (!$.NSFileManager.defaultManager.fileExistsAtPath(cd + '/.musteri-kimligi')) yaz(cd + '/.musteri-kimligi', c.id);
       const b = ['Müşteri: ' + (d.ad || ''), 'Telefon: ' + (d.telefon || ''), 'E-posta: ' + (d.eposta || ''),
         'Adres: ' + [d.adres, d.ilce, d.il].filter(Boolean).join(', '), '', 'İşler:'];
       (Array.isArray(d.isler) ? d.isler : []).filter(j => j && !j.silindi).forEach(j => b.push('- ' + (j.baslik || 'İş') + '  [' + (DURUM[j.durum] || j.durum || '') + ']' +

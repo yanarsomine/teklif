@@ -150,7 +150,44 @@ try {
     $n = Temiz ([string]$c.data.ad); $tek = $n -and $say[$n.ToLower()] -eq 1; if (-not $n) { $n = 'İsimsiz müşteri' }
     if (-not $tek) { $n = "$n - $(if ($c.data.kod) { Temiz ([string]$c.data.kod) } else { $c.id.Substring(0, [Math]::Min(6, $c.id.Length)) })" }
     $kl[$c.id] = $n
+  }
+  # Adı değişen müşterinin eski klasörü yeni adlı klasöre taşınır (iki ayrı klasör kalmasın).
+  # Klasördeki gizli .musteri-kimligi dosyası müşteriyi tanır; bu dosyası olmayan eski klasörler
+  # Müşteri bilgileri.txt'deki telefondan ya da içindeki teklif numaralarından tanınır.
+  function Rakam($t) { $r = ([string]$t) -replace '\D', ''; if ($r.Length -gt 10) { $r.Substring($r.Length - 10) } else { $r } }
+  function Birlestir($eski, $yeni) {
+    if (-not (Test-Path -LiteralPath $yeni)) { Move-Item -LiteralPath $eski -Destination $yeni; return }
+    foreach ($f in @(Get-ChildItem -LiteralPath $eski -Recurse -File -Force)) {
+      $rel = $f.FullName.Substring($eski.Length).TrimStart('\'); $h = Join-Path $yeni $rel
+      if ($rel -eq '.musteri-kimligi' -or $rel -eq 'Müşteri bilgileri.txt') { Remove-Item -LiteralPath $f.FullName -Force; continue }
+      if (Test-Path -LiteralPath $h) { if ($f.LastWriteTime -gt (Get-Item -LiteralPath $h).LastWriteTime) { Remove-Item -LiteralPath $h -Force; Move-Item -LiteralPath $f.FullName -Destination $h } else { Remove-Item -LiteralPath $f.FullName -Force } }
+      else { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $h) | Out-Null; Move-Item -LiteralPath $f.FullName -Destination $h }
+    }
+    if (-not @(Get-ChildItem -LiteralPath $eski -Recurse -File -Force)) { Remove-Item -LiteralPath $eski -Recurse -Force }
+  }
+  try {
+    $adlar = @{}; foreach ($v in $kl.Values) { $adlar[$v.ToLower()] = 1 }
+    $tel = @{}; foreach ($c in $custs) { $t = Rakam $c.data.telefon; if ($t.Length -ge 7) { if ($tel.ContainsKey($t)) { $tel[$t] = '' } else { $tel[$t] = $c.id } } }
+    $qc = @{}; foreach ($q in $rows) { if ($q.data.customerId -and $q.data.no) { $qc[(Temiz ([string]$q.data.no)).ToLower()] = [string]$q.data.customerId } }
+    foreach ($dz in @(Get-ChildItem -LiteralPath $MusD -Directory -ErrorAction SilentlyContinue)) {
+      if ($dz.Name.StartsWith('_') -or $adlar.ContainsKey($dz.Name.ToLower())) { continue }
+      $id = $null; $mk = Join-Path $dz.FullName '.musteri-kimligi'
+      if (Test-Path -LiteralPath $mk) { $id = ([IO.File]::ReadAllText($mk)).Trim() }
+      else {
+        $bt = Join-Path $dz.FullName 'Müşteri bilgileri.txt'
+        if (Test-Path -LiteralPath $bt) { $ln = @(Get-Content -LiteralPath $bt -Encoding UTF8 | Where-Object { $_ -like 'Telefon:*' })[0]; $t = Rakam $ln; if ($t.Length -ge 7 -and $tel[$t]) { $id = $tel[$t] } }
+        if (-not $id) { $ids = @(Get-ChildItem -LiteralPath (Join-Path $dz.FullName 'Teklifler') -Filter '*.pdf' -File -ErrorAction SilentlyContinue | ForEach-Object { $qc[$_.BaseName.ToLower()] } | Where-Object { $_ } | Select-Object -Unique); if ($ids.Count -eq 1) { $id = $ids[0] } }
+      }
+      if ($id -and $kl[$id] -and $kl[$id] -ne $dz.Name) {
+        try { Birlestir $dz.FullName (Join-Path $MusD $kl[$id]); Yaz "Klasör adı güncellendi: $($dz.Name) -> $($kl[$id])" } catch { Yaz "Klasör taşınamadı ($($dz.Name)): $($_.Exception.Message)" }
+      }
+    }
+  } catch { Yaz "Eski klasör kontrolü yapılamadı: $($_.Exception.Message)" }
+  foreach ($c in $custs) {
+    $n = $kl[$c.id]
     $cd = Join-Path $MusD $n; New-Item -ItemType Directory -Force -Path $cd | Out-Null
+    $mk = Join-Path $cd '.musteri-kimligi'
+    if (-not (Test-Path -LiteralPath $mk)) { [IO.File]::WriteAllText($mk, $c.id); try { (Get-Item -LiteralPath $mk -Force).Attributes = 'Hidden' } catch { } }
     $d = $c.data
     $bilgi = @("Müşteri: $($d.ad)", "Telefon: $($d.telefon)", "E-posta: $($d.eposta)", "Adres: $((@($d.adres, $d.ilce, $d.il) | Where-Object { $_ }) -join ', ')", '', 'İşler:')
     foreach ($j in @($d.isler)) { if ($j -and -not $j.silindi) {
