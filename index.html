@@ -3982,10 +3982,14 @@ async function boot(){
 }
 boot();
 /* Çevrimdışı açılış için hafif önbellek (ağ önce; internet yoksa son sürüm) */
-/* Yeni sürüm yayınlandıysa haber ver: index.html'in ETag'i değişince "Yenile" şeridi */
-(()=>{if(location.protocol!=='https:')return;let first=null,shown=false;
-  const tag=async()=>{try{const r=await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html',{method:'HEAD',cache:'no-store'});return r.headers.get('etag')||r.headers.get('last-modified')}catch(e){return null}};
-  const check=async()=>{if(shown||document.hidden)return;const t=await tag();if(!t)return;if(!first){first=t;return}if(t===first)return;shown=true;
+/* Yeni sürüm yayınlandıysa haber ver: index.html'in İÇERİĞİ değişince "Yenile" şeridi.
+   (ETag/tarih her yayında değişir — yalnız yedek dosyası değişse bile — ve sunucular arasında bir süre farklı olabilir;
+   bu yüzden içerik özeti karşılaştırılır ve yeni sürüm art arda iki kontrolde görülmeden şerit çıkmaz.) */
+(()=>{if(location.protocol!=='https:'||!(window.crypto&&crypto.subtle))return;let first=null,cand=null,shown=false,busy=false;
+  const tag=async()=>{try{const r=await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html?surum',{cache:'no-store'});if(!r.ok)return null;
+    const h=await crypto.subtle.digest('SHA-1',await r.arrayBuffer());return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return null}};
+  const check=async()=>{if(shown||busy||document.hidden)return;busy=true;let t;try{t=await tag()}finally{busy=false}if(!t)return;if(!first){first=t;return}
+    if(t===first){cand=null;return}if(cand!==t){cand=t;setTimeout(check,60000);return}shown=true;
     const b=document.createElement('div');b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:9999;background:#1f2a44;color:#fff;padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;font-size:14px;max-width:calc(100vw - 24px)';
     b.innerHTML='<span>Programın yeni sürümü yayınlandı.</span><button type="button" style="background:#fff;color:#1f2a44;border:0;border-radius:7px;padding:7px 12px;font-weight:600;font:inherit;cursor:pointer">Yenile</button>';
     b.querySelector('button').onclick=async()=>{if(typeof isDirty==='function'&&isDirty()&&!confirm('Kaydedilmemiş değişiklikleriniz var. Yine de yenilensin mi? (Taslak bu cihazda saklı kalır.)'))return;try{const r=await navigator.serviceWorker?.getRegistration();await r?.update()}catch(e){}location.reload()};
