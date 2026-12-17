@@ -886,7 +886,7 @@ table.list th,.list th{font-size:11px;letter-spacing:.06em;text-transform:upperc
   <div class="kpis" id="kpis"></div>
   <div class="pane pipe-pane"><div class="pane-h"><h2>İş akışı</h2><span class="note">Bir aşamaya dokunun, o aşamadaki müşteriler listelenir.</span></div><div class="pipe" id="pipe"></div></div>
   <div class="dgrid">
-    <div class="pane"><div class="pane-h"><h2>Yaklaşan keşifler</h2></div><div class="dlist" id="d-kesif"></div></div>
+    <div class="pane"><div class="pane-h"><h2>Yaklaşan keşif ve montajlar</h2></div><div class="dlist" id="d-kesif"></div></div>
     <div class="pane"><div class="pane-h"><h2>Yanıt bekleyen teklifler</h2></div><div class="dlist" id="d-bekleyen"></div></div>
     <div class="pane"><div class="pane-h"><h2>Son teklifler</h2><button class="btn sm ghost" style="margin-left:auto" type="button" data-goto="kayitli">Tümü</button></div><div class="dlist" id="d-son"></div></div>
     <div class="pane"><div class="pane-h"><h2>Son işlem gören müşteriler</h2><button class="btn sm ghost" style="margin-left:auto" type="button" data-goto="musteriler">Tümü</button></div><div class="dlist" id="d-musteri"></div></div>
@@ -912,6 +912,7 @@ table.list th,.list th{font-size:11px;letter-spacing:.06em;text-transform:upperc
         <option value="olusturma">Kayıt tarihi</option>
         <option value="ad">Ada göre</option>
         <option value="kesifTarihi">Keşif tarihi</option>
+        <option value="montajTarihi">Montaj tarihi</option>
       </select></label>
     <button class="btn sm" id="csvBtn" type="button">CSV indir</button>
   </div>
@@ -2444,8 +2445,9 @@ function renderDash(){
   $('#pipe').innerHTML=QST.map(([k,t])=>`<button class="pstep p-${k}" type="button" data-st="${k}"><b>${load?'…':by(k).length}</b><span>${t}</span></button>`).join('');
   const li=(r,rt,sub,cls)=>`<button class="dli" type="button" data-cust="${esc(r.c.id)}" data-job="${esc(r.j.id)}"><b>${esc(r.c.ad||'(isimsiz)')}</b><span class="rt ${cls||''}">${rt}</span><small>${esc(sub)}</small></button>`;
   const loc=r=>[r.j.ilce||r.c.ilce,r.j.il||r.c.il].filter(Boolean).join(', ');
-  $('#d-kesif').innerHTML=kes.length?kes.slice(0,6).map(r=>{const n=Math.round((new Date(r.j.kesifTarihi+'T12:00:00')-new Date(td+'T12:00:00'))/864e5);return li(r,`${tD(r.j.kesifTarihi)}<small>${n===0?'bugün':n===1?'yarın':n+' gün sonra'}</small>`,[r.j.baslik,loc(r)].filter(Boolean).join(' · '),n===0?'late':'')}).join('')
-    :`<div class="dempty">${load?'Yükleniyor…':'Planlanmış keşif yok. Müşteri dosyasındaki işe keşif tarihi girdiğinizde burada görünür.'}</div>`;
+  const yak=[...kes.map(r=>({r,d:r.j.kesifTarihi,t:'Keşif'})),...rows.filter(r=>r.j.montajTarihi&&r.j.montajTarihi>=td&&(r.j.durum||'yeni')!=='vazgecti').map(r=>({r,d:r.j.montajTarihi,t:'Montaj'}))].sort((a,b)=>a.d.localeCompare(b.d));
+  $('#d-kesif').innerHTML=yak.length?yak.slice(0,6).map(({r,d,t})=>{const n=Math.round((new Date(d+'T12:00:00')-new Date(td+'T12:00:00'))/864e5);return li(r,`${tD(d)}<small>${n===0?'bugün':n===1?'yarın':n+' gün sonra'}</small>`,[t,r.j.baslik,loc(r)].filter(Boolean).join(' · '),n===0?'late':'')}).join('')
+    :`<div class="dempty">${load?'Yükleniyor…':'Planlanmış keşif ya da montaj yok. Müşteri dosyasındaki işe keşif veya montaj tarihi girdiğinizde burada görünür.'}</div>`;
   $('#d-bekleyen').innerHTML=bek.length?bek.slice(0,6).map(r=>{const o=r.j.sonTeklif;const n=daysSince(o?.tarih||r.j.guncelleme);return li(r,`${o&&o.tutar!=null?money(o.tutar,o.pb):'—'}<small>${n==null?'':n===0?'bugün verildi':n+' gündür bekliyor'}</small>`,[o?.no,r.j.baslik].filter(Boolean).join(' · '),n>=7?'late':'')}).join('')
     :`<div class="dempty">${load?'Yükleniyor…':'Yanıt bekleyen teklif yok.'}</div>`;
   $('#d-son').innerHTML=QUOTES.length?QUOTES.slice(0,6).map(x=>`<button class="dli" type="button" data-open="${esc(x.id)}"><b>${esc(x.customer?.name||'—')}</b><span class="rt">${Object.entries(x.totals||{}).map(([c,v])=>fmt(v,c)).join(' + ')}</span><small>${esc(x.no)} · ${tD(x.date)}${x.customer?.project?' · '+esc(x.customer.project):''}</small></button>`).join('')
@@ -2686,6 +2688,7 @@ function filtered(){
   list.sort((a,b)=>{
     if (s==="ad") return (a.ad||"").localeCompare(b.ad||"","tr");
     if (s==="kesifTarihi") return kd(b).localeCompare(kd(a));
+    if (s==="montajTarihi"){ const md=c=>jobsOf(c).map(j=>j.montajTarihi||"").sort().pop()||""; return md(b).localeCompare(md(a)); }
     return (b[s]||"").localeCompare(a[s]||"");
   });
   return list;
@@ -3011,6 +3014,24 @@ function askSale(j){return new Promise(res=>{
   m.querySelector('form').onsubmit=e=>{e.preventDefault();const v=Number(t.value);if(!(v>0)){t.focus();d.textContent='Satış tutarını yazın.';return}
     const r={tutar:Math.round(v*100)/100,pb:pb.value,tarih:nowISO(),kdv:k.value};const b=base();if(b>0&&pb.value===opb)r.taban=b;done(r)};
 })}
+/* Montaj tarihi (j.montajTarihi YYYY-AA-GG): bugün ve sonrası "planlandı", öncesi "yapıldı" */
+const montajTxt=d=>!d?"":fmtDate(d)+(d>(()=>{const x=new Date();return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")})()?" (planlandı)":" (yapıldı)");
+function askMontaj(j){return new Promise(res=>{
+  const d0=new Date(), td=d0.getFullYear()+"-"+String(d0.getMonth()+1).padStart(2,"0")+"-"+String(d0.getDate()).padStart(2,"0");
+  const m=document.createElement("div");m.className="modal";
+  m.innerHTML=`<form class="dlg" style="max-width:400px"><h2 style="margin:0;font-size:17px">Montaj tarihi · ${esc(j.baslik||"İş")}</h2>
+   <p class="note" style="margin:0">Montajın yapıldığı (ya da planlandığı) günü seçin. Montaj fotoğraflarını "Dosya ekle" ile bu işe "Fotoğraf" olarak ekleyebilirsiniz.</p>
+   <div class="f"><label for="mt-d">Montaj tarihi</label><input id="mt-d" type="date" value="${esc(j.montajTarihi||td)}"></div>
+   <div class="askb">${j.montajTarihi?'<button class="btn ghost" type="button" id="mt-del" style="margin-right:auto">Tarihi sil</button>':''}<button class="btn" type="button" id="mt-x">Vazgeç</button><button class="btn pri" type="submit">Kaydet</button></div></form>`;
+  document.body.appendChild(m);
+  const done=v=>{m.remove();res(v)};
+  m.querySelector("#mt-x").onclick=()=>done(null);m.addEventListener("click",e=>{if(e.target===m)done(null)});
+  const dl=m.querySelector("#mt-del"); if(dl) dl.onclick=()=>done("");
+  m.querySelector("form").onsubmit=e=>{e.preventDefault();const v=m.querySelector("#mt-d").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){m.querySelector("#mt-d").focus();return}done(v)};
+})}
+async function editMontaj(c,j){ const v=await askMontaj(j); if(v===null) return;
+  const jobs=jobsOf(freshC(c.id)).map(x=>x.id===j.id? {...x,montajTarihi:v,guncelleme:nowISO()} : x);
+  try{ await saveJobs(c.id,jobs); toast(v?"Montaj tarihi kaydedildi":"Montaj tarihi silindi"); }catch(ex){ toast(writeErr(ex)); } }
 /* Sözlü teklif: keşiften sonra yazılı teklif verilmeden söylenen fiyat (j.sozlu={tutar,pb,kdv,tarih,aciklama}); son teklif olarak sayılır */
 const sozluTxt=s=>s? fmtMoney(s.tutar,s.pb)+(s.kdv==="excl"?" + KDV":" KDV dahil") : "";
 function sozluOf(j){ const s=j&&j.sozlu; if(!s||!(Number(s.tutar)>=0)||s.tutar===""||s.tutar==null) return null;
@@ -3059,6 +3080,7 @@ function jobForm(c, j){
     fld("j_durum","Durum",sel("j_durum",STATUSES,j.durum||"yeni")),
     fld("j_urun","Ürün / kapsam",inp("j_urun",j.urun,"text","Hazne, mermer kaplama, baca…")),
     fld("j_kesif","Keşif tarihi",inp("j_kesif",j.kesifTarihi,"date")),
+    fld("j_montaj","Montaj tarihi",inp("j_montaj",j.montajTarihi,"date")),
     fldGroup("Şömine tipi",typePicker("j_somine",SOMINE_TIPLERI,j.somineTipi)),
     fldGroup("Hazne tipi",typePicker("j_hazne",HAZNE_TIPLERI,j.hazneTipi)),
     el("div",{class:"full hint",text:"İş müşterinin adresinden farklı bir yerdeyse aşağıya yazın; boş bırakırsanız müşterinin adresi kullanılır."}),
@@ -3077,7 +3099,7 @@ function jobForm(c, j){
     const v=id=>(f.querySelector("#"+id)?.value||"").trim();
     if(!v("j_baslik")){ err.textContent="İşe bir ad verin (örn. Salon şöminesi)."; f.querySelector("#j_baslik").focus(); return; }
     const cur=freshC(c.id); const jobs=[...jobsOf(cur)];
-    const data={baslik:v("j_baslik"), durum:v("j_durum"), urun:v("j_urun"), somineTipi:pickedOf(f,"j_somine"), hazneTipi:pickedOf(f,"j_hazne"), kesifTarihi:v("j_kesif"),
+    const data={baslik:v("j_baslik"), durum:v("j_durum"), urun:v("j_urun"), somineTipi:pickedOf(f,"j_somine"), hazneTipi:pickedOf(f,"j_hazne"), kesifTarihi:v("j_kesif"), montajTarihi:v("j_montaj"),
       il:titleCase(v("j_il")), ilce:titleCase(v("j_ilce")), adres:v("j_adres"), kesifNotu:v("j_kesifnot"), notlar:v("j_not"), guncelleme:nowISO()};
     let id=j.id;
     if(data.durum==="satis" && (j.durum!=="satis" || !j.satis)){ const sale=await askSale({...j,...data}); if(!sale) return; data.satis=sale; }
@@ -3128,7 +3150,7 @@ function customerView(c){
         el("b",{text:j.baslik||"İş"}),
         el("span",{class:"pill s-"+st,text:ST[st]}),
         typesOf(j)? el("span",{class:"jtypes",text:typesOf(j)}) : null,
-        el("small",{text:[j.durum==="satis"&&j.satis? "Satış "+satisTxt(j.satis) : j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"", j.kesifTarihi? "Keşif "+fmtDate(j.kesifTarihi):"", nFiles? nFiles+" dosya":""].filter(Boolean).join(" · ")||"Henüz dosya yok"})));
+        el("small",{text:[j.durum==="satis"&&j.satis? "Satış "+satisTxt(j.satis) : j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"", j.montajTarihi? "Montaj "+fmtDate(j.montajTarihi) : j.kesifTarihi? "Keşif "+fmtDate(j.kesifTarihi):"", nFiles? nFiles+" dosya":""].filter(Boolean).join(" · ")||"Henüz dosya yok"})));
     }
     jsec.append(cards);
     out.push(jsec);
@@ -3174,6 +3196,9 @@ function jobDetail(c,j,jobs){
   tagRow("Şömine tipi","somine",arr(j.somineTipi));
   tagRow("Hazne tipi","hazne",arr(j.hazneTipi));
   row("Keşif tarihi", fmtDate(j.kesifTarihi));
+  if(j.montajTarihi || (writable && st==="satis"))
+    row("Montaj tarihi", el("span",{}, el("b",{text:j.montajTarihi? montajTxt(j.montajTarihi) : "Girilmedi"}),
+      writable? el("button",{class:"btn sm ghost",type:"button",style:"margin-left:8px",onclick:()=>editMontaj(c,j)}, j.montajTarihi?"Değiştir":"Montaj tarihini gir") : null));
   if(j.il||j.ilce||j.adres){
     row("İşin konumu", [jobIlce(c,j),jobIl(c,j)].filter(Boolean).join(", "));
     row("İşin adresi", j.adres);
@@ -3769,19 +3794,19 @@ async function deleteCustomer(c,btn){
 /* ---------- CSV ---------- */
 async function exportCsv(){
   if(!downloads){ toast("Bu görünümde indirme kullanılamıyor"); return; }
-  const head=["Dosya no","Ad soyad","Firma/proje","Telefon","E-posta","İl","İlçe","Mahalle","Adres","Kaynak","İş","Durum","Ürün/kapsam","Şömine tipi","Hazne tipi","Keşif tarihi","Keşif notu","Son teklif no","Teklif tarihi","Teklif tutarı","Anlaşılan satış tutarı","İskonto","Satış tarihi","İşin konumu","İş notları","Sözlü teklif"];
+  const head=["Dosya no","Ad soyad","Firma/proje","Telefon","E-posta","İl","İlçe","Mahalle","Adres","Kaynak","İş","Durum","Ürün/kapsam","Şömine tipi","Hazne tipi","Keşif tarihi","Keşif notu","Son teklif no","Teklif tarihi","Teklif tutarı","Anlaşılan satış tutarı","İskonto","Satış tarihi","İşin konumu","İş notları","Sözlü teklif","Montaj tarihi"];
   const q=v=>{ v=v==null?"":String(v); return /[";\n]/.test(v)? '"'+v.replace(/"/g,'""')+'"' : v; };
   const lines=[head.join(";")];
   for(const c of filtered()){
     const tel=v=>v?'="'+String(v).replace(/"/g,'')+'"':'';
     const base=[c.kod,c.ad,c.firma,tel(c.telefon),c.eposta,c.il,c.ilce,c.mahalle,c.adres,c.kaynak];
     const jobs=jobsOf(c);
-    if(!jobs.length) lines.push([...base,...Array(17).fill("")].map(q).join(";"));
+    if(!jobs.length) lines.push([...base,...Array(18).fill("")].map(q).join(";"));
     for(const j of jobs) lines.push([...base, j.baslik, ST[j.durum||"yeni"], j.urun, arr(j.somineTipi).join(", "), arr(j.hazneTipi).join(", "), fmtDate(j.kesifTarihi), j.kesifNotu||"", j.sonTeklif?.no||(()=>{try{const L=(typeof QUOTES!=="undefined"?QUOTES:[]).filter(x=>!x.silindi&&(x.id===j.sonTeklif?.qid||x.jobId===j.id)).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));return L[0]?.no||""}catch(e){return ""}})(), j.sonTeklif?.tarih? fmtDate(j.sonTeklif.tarih):"", j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"",
       j.durum==="satis"&&j.satis? satisTxt(j.satis):"",
       (()=>{const sv=j.durum==="satis"&&j.satis,ik=satisIsk(sv,j.sonTeklif);return ik&&Math.abs(ik.df)>0.004? fmtMoney(ik.df,sv.pb)+" (%"+ik.yuzde.toLocaleString("tr-TR",{maximumFractionDigits:1})+")":""})(),
       j.durum==="satis"&&j.satisTarihi? fmtDate(j.satisTarihi):"",
-      (j.il||j.ilce||j.adres)? [j.adres,jobIlce(c,j),jobIl(c,j)].filter(Boolean).join(", ") : "", j.notlar||"", j.sozlu? [sozluTxt(j.sozlu),fmtDate(j.sozlu.tarih),j.sozlu.aciklama].filter(Boolean).join(" · ") : ""].map(q).join(";"));
+      (j.il||j.ilce||j.adres)? [j.adres,jobIlce(c,j),jobIl(c,j)].filter(Boolean).join(", ") : "", j.notlar||"", j.sozlu? [sozluTxt(j.sozlu),fmtDate(j.sozlu.tarih),j.sozlu.aciklama].filter(Boolean).join(" · ") : "", fmtDate(j.montajTarihi)].map(q).join(";"));
   }
   try{ await downloads.save({filename:"musteriler-"+new Date().toISOString().slice(0,10)+".csv", data:"﻿"+lines.join("\r\n")}); }
   catch(e){ if(e?.code!=="declined") toast("İndirilemedi"); }

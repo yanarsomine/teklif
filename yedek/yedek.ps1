@@ -129,6 +129,7 @@ try {
         'Teklif tutarı' = $(if ($o -and $null -ne $o.tutar) { Para $o.tutar $opb } else { '' })
         'Anlaşılan satış tutarı' = $(if ($sv) { (Para $sv.tutar $sv.pb) + $(if ([string]$sv.kdv -eq 'excl') { ' (KDV hariç)' } else { '' }) } else { '' }); 'İskonto' = $isk; 'İskonto %' = $iskp
         'Satış tarihi' = $(if ($j -and $j.satisTarihi) { (([string]$j.satisTarihi) + '          ').Substring(0, 10).Trim() } else { '' })
+        'Montaj tarihi' = $(if ($j -and $j.montajTarihi) { [string]$j.montajTarihi } else { '' })
         'Programdaki teklifler' = (($jq | ForEach-Object { $_.data.no }) -join ', ')
         'Dosyalar' = $(if ($jf.Count) { (@('kesif','teklif','foto','diger') | ForEach-Object { $t = $_; $n = @($jf | Where-Object { ([string]$_.data.tur) -eq $t -or ($t -eq 'diger' -and @('kesif','teklif','foto') -notcontains [string]$_.data.tur) }).Count; if ($n) { "$n $(@{kesif='keşif';teklif='teklif';foto='fotoğraf';diger='diğer'}[$t])" } }) -join ', ' } else { '' })
         'İş notları' = $(if ($j) { $j.notlar } else { $d.notlar })
@@ -201,6 +202,7 @@ try {
         if ($j.sonTeklif -and $tb -gt 0 -and $opb -eq [string]$j.satis.pb) { $df = $tb - [double]$j.satis.tutar; if ($df -gt 0.004) { $sat += ' (iskonto ' + (Para $df $j.satis.pb) + ', %' + ([Math]::Round($df / $tb * 100, 1)).ToString([Globalization.CultureInfo]'tr-TR') + ')' } }
         if ($j.satisTarihi) { $sat += '  satış tarihi: ' + (([string]$j.satisTarihi) + '          ').Substring(0, 10).Trim() }
       }
+      if ($j.montajTarihi) { $sat += '  montaj tarihi: ' + [string]$j.montajTarihi }
       $bilgi += "- $($j.baslik)  [$(if ($DURUM[[string]$j.durum]) { $DURUM[[string]$j.durum] } else { $j.durum })]$(if ($j.kesifTarihi) { '  keşif: ' + $j.kesifTarihi })$tek$sat"
       if ($j.sozlu -and $null -ne $j.sozlu.tutar) { $bilgi += '    sözlü teklif: ' + (Para $j.sozlu.tutar $j.sozlu.pb) + $(if ($j.sozlu.kdv -eq 'excl') { ' + KDV' } else { ' KDV dahil' }) + $(if ($j.sozlu.tarih) { '  tarih: ' + $j.sozlu.tarih } else { '' }) + $(if ($j.sozlu.aciklama) { '  açıklama: ' + (([string]$j.sozlu.aciklama) -replace '\s*[\r\n]+\s*', ' / ') } else { '' }) }
     } }

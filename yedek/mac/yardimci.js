@@ -29,7 +29,7 @@ function run(a) {
     const all = JSON.parse(oku(a[1])); const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const qs = all.filter(x => x.collection === 'quotes' && !(x.data && x.data.silindi)), fs = all.filter(x => /^musteriler\/[^/]+\/dosyalar$/.test(x.collection) && !(x.data && x.data.silindi));
     const TUR = { kesif: 'keşif', teklif: 'teklif', foto: 'fotoğraf', diger: 'diğer' };
-    const out = [['Müşteri', 'Telefon', 'E-posta', 'İl', 'İlçe', 'Adres', 'İş', 'Durum', 'Ürün / kapsam', 'Keşif tarihi', 'Keşif notu', 'Son teklif no', 'Teklif tarihi', 'Teklif tutarı', 'Anlaşılan satış tutarı', 'İskonto', 'İskonto %', 'Satış tarihi', 'Programdaki teklifler', 'Dosyalar', 'İş notları'].map(q).join(';')];
+    const out = [['Müşteri', 'Telefon', 'E-posta', 'İl', 'İlçe', 'Adres', 'İş', 'Durum', 'Ürün / kapsam', 'Keşif tarihi', 'Keşif notu', 'Son teklif no', 'Teklif tarihi', 'Teklif tutarı', 'Anlaşılan satış tutarı', 'İskonto', 'İskonto %', 'Satış tarihi', 'Montaj tarihi', 'Programdaki teklifler', 'Dosyalar', 'İş notları'].map(q).join(';')];
     all.filter(x => x.collection === 'musteriler' && !(x.data && x.data.silindi)).forEach(c => {
       const d = c.data || {}; let isler = (Array.isArray(d.isler) ? d.isler : []).filter(j => j && !j.silindi); if (!isler.length) isler = [null];
       isler.forEach(j => {
@@ -40,7 +40,7 @@ function run(a) {
         const cnt = ['kesif', 'teklif', 'foto', 'diger'].map(t => { const n = jf.filter(f => t === 'diger' ? !['kesif', 'teklif', 'foto'].includes(f.data.tur) : f.data.tur === t).length; return n ? n + ' ' + TUR[t] : ''; }).filter(Boolean).join(', ');
         out.push([d.ad, d.telefon ? '="' + d.telefon + '"' : '', d.eposta, (j && j.il) || d.il, (j && j.ilce) || d.ilce, (j && j.adres) || d.adres, j ? j.baslik : '', j ? (DURUM[j.durum] || j.durum || '') : '', j ? j.urun : '',
           j ? j.kesifTarihi : '', j ? j.kesifNotu : '', (o && o.no) || jqNo, o && o.tarih ? String(o.tarih).slice(0, 10) : '', o && o.tutar != null ? para(o.tutar, opb) : '',
-          sv ? para(sv.tutar, sv.pb) + (sv.kdv === 'excl' ? ' (KDV hariç)' : '') : '', isk, iskp, j && j.satisTarihi ? String(j.satisTarihi).slice(0, 10) : '', jq, cnt, j ? j.notlar : d.notlar].map(q).join(';'));
+          sv ? para(sv.tutar, sv.pb) + (sv.kdv === 'excl' ? ' (KDV hariç)' : '') : '', isk, iskp, j && j.satisTarihi ? String(j.satisTarihi).slice(0, 10) : '', j && j.montajTarihi ? j.montajTarihi : '', jq, cnt, j ? j.notlar : d.notlar].map(q).join(';'));
       });
     });
     yaz(a[2], out.join('\r\n'), true); if (a[3]) yaz(a[3], out.join('\r\n'), true);
@@ -108,7 +108,7 @@ function run(a) {
         (j.durum === 'satis' && j.satis ? (() => { let t = '  SATIŞ: ' + para(j.satis.tutar, j.satis.pb) + (j.satis.kdv === 'excl' ? ' (KDV hariç)' : ''); const o = j.sonTeklif, opb = o ? (o.pb === 'TL' || !o.pb ? 'TRY' : o.pb) : '';
           const tb = j.satis.taban != null ? Number(j.satis.taban) : o && o.tutar ? Number(o.tutar) : 0;
           if (o && tb > 0 && opb === j.satis.pb) { const df = tb - Number(j.satis.tutar); if (df > 0.004) t += ' (iskonto ' + para(df, j.satis.pb) + ', %' + (Math.round(df / tb * 1000) / 10).toString().replace('.', ',') + ')'; }
-          if (j.satisTarihi) t += '  satış tarihi: ' + String(j.satisTarihi).slice(0, 10); return t; })() : '')) &&
+          if (j.satisTarihi) t += '  satış tarihi: ' + String(j.satisTarihi).slice(0, 10); return t; })() : '') + (j.montajTarihi ? '  montaj tarihi: ' + j.montajTarihi : '')) &&
         (j.sozlu && j.sozlu.tutar != null ? b.push('    sözlü teklif: ' + para(j.sozlu.tutar, j.sozlu.pb) + (j.sozlu.kdv === 'excl' ? ' + KDV' : ' KDV dahil') +
           (j.sozlu.tarih ? '  tarih: ' + j.sozlu.tarih : '') + (j.sozlu.aciklama ? '  açıklama: ' + String(j.sozlu.aciklama).replace(/\s*[\r\n]+\s*/g, ' / ') : '')) : 0));
       if (d.notlar) b.push('', 'Notlar: ' + d.notlar);
