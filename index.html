@@ -2260,9 +2260,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('.paneswitch butt
 
 /* ---------- müşteri ↔ teklif ---------- */
 function quoteAmount(t){const ks=Object.keys(t);if(!ks.length)return null;
-  if(ks.length===1)return{tutar:+t[ks[0]].total.toFixed(2),pb:ks[0]};
-  const x=tlCalc();if(x)return{tutar:+x.total.toFixed(2),pb:'TRY'};
-  return{tutar:+t[ks[0]].total.toFixed(2),pb:ks[0]}}
+  if(ks.length===1)return{tutar:+t[ks[0]].total.toFixed(2),net:+t[ks[0]].net.toFixed(2),pb:ks[0]};
+  const x=tlCalc();if(x)return{tutar:+x.total.toFixed(2),net:+Number(x.net).toFixed(2),pb:'TRY'};
+  return{tutar:+t[ks[0]].total.toFixed(2),net:+t[ks[0]].net.toFixed(2),pb:ks[0]}}
 function linkArgs(t){
   if(!window.CRM||!db)return null;
   const a=quoteAmount(t);if(!a)return null;
@@ -2473,7 +2473,7 @@ function renderOzet(){
     const rv=o.reduce((a,x)=>a+x.revs,0);const [y,m]=ym.split('-');
     return `<tr class="${ym===cur?'cur':''}"><td>${AYLAR[+m-1]} ${y}${ym===cur?'<small>bu ay</small>':''}</td>
       <td>${o.length}${rv?`<small>+${rv} revizyon</small>`:''}<small class="mob">${sumCur(o.map(x=>x.amt))}</small></td><td class="dsk">${sumCur(o.map(x=>x.amt))||'—'}</td>
-      <td>${sj.length}<small class="mob">${sumCur(sj.map(j=>j.satis||j.sonTeklif))}</small></td><td class="dsk">${sumCur(sj.map(j=>j.satis||j.sonTeklif))||'—'}${(()=>{const d=sj.filter(j=>j.satis&&j.sonTeklif&&Number(j.sonTeklif.tutar)>Number(j.satis.tutar)&&(j.satis.pb||'TRY')===((j.sonTeklif.pb==='TL'?'TRY':j.sonTeklif.pb)||'TRY'));return d.length?`<small>iskonto ${sumCur(d.map(j=>({tutar:Number(j.sonTeklif.tutar)-Number(j.satis.tutar),pb:j.satis.pb})))}</small>`:''})()}</td>
+      <td>${sj.length}<small class="mob">${sumCur(sj.map(j=>j.satis||j.sonTeklif))}</small></td><td class="dsk">${sumCur(sj.map(j=>j.satis||j.sonTeklif))||'—'}${(()=>{const d=sj.map(j=>({j,ik:satisIsk(j.satis,j.sonTeklif)})).filter(x=>x.ik&&x.ik.df>0.004);return d.length?`<small>iskonto ${sumCur(d.map(x=>({tutar:x.ik.df,pb:x.j.satis.pb})))}</small>`:''})()}</td>
       <td>${o.length?Math.round(sj.length/o.length*100)+'%':'—'}</td></tr>`}).join('');
   // ürünler: son 3 ay teklif edilen / satışa dönen
   const m3=months[2];const cnt={},sc={};
@@ -2973,30 +2973,49 @@ function customerForm(c,isNew){
   return f;
 }
 
-/* Satış tutarı: teklif sonrası telefonda yapılan iskontoyla anlaşılan son fiyat (j.satis={tutar,pb,tarih}) */
+/* Satış tutarı: teklif sonrası telefonda yapılan iskontoyla anlaşılan son fiyat (j.satis={tutar,pb,tarih,kdv(incl|excl),taban})
+   KDV'siz satışta (kdv:'excl') iskonto teklifin KDV hariç tutarından hesaplanır; taban = karşılaştırılan teklif tutarı. */
+const offPb=o=>o?(o.pb==='TL'?'TRY':(o.pb||'TRY')):'TRY';
+function offerNet(o){ if(!o||o.tutar==null) return null; if(o.net!=null) return Number(o.net); if(o.kdvHaric) return Number(o.tutar);
+  let vr=0; try{ const q=o.qid&&QUOTES.find(x=>x.id===o.qid); vr=q&&q.vatRate!=null? Number(q.vatRate) : VATR(); }catch(e){}
+  if(!(vr>=0)) vr=20; return Math.round(Number(o.tutar)/(1+vr/100)*100)/100; }
+function satisIsk(sv,o){ if(!sv||!o||sv.pb!==offPb(o)) return null;
+  const base= sv.taban!=null? Number(sv.taban) : sv.kdv==='excl'? offerNet(o) : (o.kdvHaric? Number(o.tutar) : Number(o.tutar));
+  if(!(base>0)) return null; const df=Math.round((base-Number(sv.tutar))*100)/100; return {df, base, yuzde: df/base*100}; }
+const satisTxt=sv=>sv? fmtMoney(sv.tutar,sv.pb)+(sv.kdv==='excl'?' (KDV hariç)':'') : '';
+Object.assign(window,{satisIsk,satisTxt,offerNet});
 function askSale(j){return new Promise(res=>{
-  const o=j.sonTeklif||null, opb=o?(o.pb==='TL'?'TRY':(o.pb||'TRY')):'TRY', cur=j.satis||null;
+  const o=j.sonTeklif||null, opb=offPb(o), cur=j.satis||null, on=o?offerNet(o):null, oEx=!!(o&&o.kdvHaric);
   const m=document.createElement('div');m.className='modal';
-  m.innerHTML=`<form class="dlg" style="max-width:460px"><h2 style="margin:0;font-size:17px">Satış tutarı · ${esc(j.baslik||'İş')}</h2>
-   <p class="note" style="margin:0">${o?`Son teklif: <b>${esc(fmtMoney(o.tutar,opb))}</b>${o.no?' ('+esc(o.no)+')':''}. `:''}Müşteriyle anlaştığınız son fiyatı yazın (iskonto sonrası). Panel ve aylık özet bu tutarı kullanır.</p>
-   <div class="fields"><div class="f"><label for="sl-t">Anlaşılan satış tutarı</label><input id="sl-t" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(cur?cur.tutar:(o?o.tutar:''))}"></div>
+  m.innerHTML=`<form class="dlg" style="max-width:480px"><h2 style="margin:0;font-size:17px">Satış tutarı · ${esc(j.baslik||'İş')}</h2>
+   <p class="note" style="margin:0">${o?`Son teklif: <b>${esc(fmtMoney(o.tutar,opb))}</b>${oEx?' (KDV hariç)':(on!=null?` KDV dahil · KDV hariç <b>${esc(fmtMoney(on,opb))}</b>`:'')}${o.no?' · '+esc(o.no):''}. `:''}Müşteriyle anlaştığınız son fiyatı yazın (iskonto sonrası). Panel ve aylık özet bu tutarı kullanır.</p>
+   <div class="fields"><div class="f"><label for="sl-k">Satış şekli</label><select id="sl-k"><option value="incl">KDV dahil (faturalı)</option><option value="excl">KDV hariç (KDV'siz satış)</option></select></div>
+    <div class="f"><label for="sl-t">Anlaşılan satış tutarı</label><input id="sl-t" type="number" min="0" step="0.01" inputmode="decimal"></div>
     <div class="f"><label for="sl-pb">Para birimi</label><select id="sl-pb">${['TRY','EUR','USD'].map(c=>`<option value="${c}" ${(cur?cur.pb:opb)===c?'selected':''}>${{TRY:'Türk Lirası',EUR:'Euro',USD:'Amerikan Doları'}[c]}</option>`).join('')}</select></div></div>
    <p class="note" id="sl-d" style="margin:0;font-weight:600"></p>
-   <p class="note" style="margin:0">Teklif toplamıyla aynı şekilde yazın (teklif KDV dahilse KDV dahil).</p>
+   <p class="note" id="sl-h" style="margin:0"></p>
    <div class="askb"><button class="btn" type="button" id="sl-x">Vazgeç</button><button class="btn pri" type="submit">Kaydet</button></div></form>`;
   document.body.appendChild(m);
-  const t=m.querySelector('#sl-t'),pb=m.querySelector('#sl-pb'),d=m.querySelector('#sl-d');
-  const upd=()=>{const v=Number(t.value);if(o&&v>0&&pb.value===opb&&Number(o.tutar)>0){const df=Number(o.tutar)-v;d.textContent=df>0.004?`İskonto: ${fmtMoney(df,opb)} (%${(df/Number(o.tutar)*100).toLocaleString('tr-TR',{maximumFractionDigits:1})})`:df<-0.004?`Tekliften ${fmtMoney(-df,opb)} fazla`:'Teklif tutarıyla aynı';}else d.textContent=''};
-  t.oninput=upd;pb.onchange=upd;upd();setTimeout(()=>{t.focus();t.select()},50);
+  const t=m.querySelector('#sl-t'),pb=m.querySelector('#sl-pb'),d=m.querySelector('#sl-d'),k=m.querySelector('#sl-k'),h=m.querySelector('#sl-h');
+  k.value=cur&&cur.kdv==='excl'||(!cur&&oEx)?'excl':'incl';
+  const base=()=>!o?null:(k.value==='excl'? on : (oEx? null : Number(o.tutar)));   // KDV dahil satış, KDV hariç teklifle kıyaslanmaz
+  let auto=!cur; t.value=cur?cur.tutar:(base()??'');
+  const upd=()=>{const v=Number(t.value),b=base();
+    h.textContent=k.value==='excl'?'KDV hariç tutarı yazın; iskonto teklifin KDV hariç tutarından hesaplanır.':'KDV dahil tutarı yazın; iskonto teklifin KDV dahil tutarından hesaplanır.';
+    if(b>0&&v>0&&pb.value===opb){const df=b-v;d.textContent=df>0.004?`İskonto: ${fmtMoney(df,opb)} (%${(df/b*100).toLocaleString('tr-TR',{maximumFractionDigits:1})}) · teklif ${k.value==='excl'?'KDV hariç ':''}${fmtMoney(b,opb)}`:df<-0.004?`Tekliften ${fmtMoney(-df,opb)} fazla`:'Teklif tutarıyla aynı';}else d.textContent=''};
+  t.oninput=()=>{auto=false;upd()};pb.onchange=upd;
+  k.onchange=()=>{if(auto&&base()!=null)t.value=base();upd()};
+  upd();setTimeout(()=>{t.focus();t.select()},50);
   const done=v=>{m.remove();res(v)};
   m.querySelector('#sl-x').onclick=()=>done(null);m.addEventListener('click',e=>{if(e.target===m)done(null)});
-  m.querySelector('form').onsubmit=e=>{e.preventDefault();const v=Number(t.value);if(!(v>0)){t.focus();d.textContent='Satış tutarını yazın.';return}done({tutar:Math.round(v*100)/100,pb:pb.value,tarih:nowISO()})};
+  m.querySelector('form').onsubmit=e=>{e.preventDefault();const v=Number(t.value);if(!(v>0)){t.focus();d.textContent='Satış tutarını yazın.';return}
+    const r={tutar:Math.round(v*100)/100,pb:pb.value,tarih:nowISO(),kdv:k.value};const b=base();if(b>0&&pb.value===opb)r.taban=b;done(r)};
 })}
 /* Sözlü teklif: keşiften sonra yazılı teklif verilmeden söylenen fiyat (j.sozlu={tutar,pb,kdv,tarih,aciklama}); son teklif olarak sayılır */
 const sozluTxt=s=>s? fmtMoney(s.tutar,s.pb)+(s.kdv==="excl"?" + KDV":" KDV dahil") : "";
 function sozluOf(j){ const s=j&&j.sozlu; if(!s||!(Number(s.tutar)>=0)||s.tutar===""||s.tutar==null) return null;
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s.tarih||""); const t=m? new Date(+m[1],+m[2]-1,+m[3],12).toISOString() : (s.tarih||nowISO());
-  return {tutar:Number(s.tutar), pb:s.pb||"TRY", tarih:t, no:"Sözlü teklif", sozlu:true}; }
+  const o={tutar:Number(s.tutar), pb:s.pb||"TRY", tarih:t, no:"Sözlü teklif", sozlu:true}; if(s.kdv==="excl"){o.net=o.tutar;o.kdvHaric=true} return o; }
 function askSozlu(j){return new Promise(res=>{
   const s=j.sozlu||{}, d0=new Date(), td=d0.getFullYear()+"-"+String(d0.getMonth()+1).padStart(2,"0")+"-"+String(d0.getDate()).padStart(2,"0");
   const m=document.createElement("div");m.className="modal";
@@ -3109,7 +3128,7 @@ function customerView(c){
         el("b",{text:j.baslik||"İş"}),
         el("span",{class:"pill s-"+st,text:ST[st]}),
         typesOf(j)? el("span",{class:"jtypes",text:typesOf(j)}) : null,
-        el("small",{text:[j.durum==="satis"&&j.satis? "Satış "+fmtMoney(j.satis.tutar,j.satis.pb) : j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"", j.kesifTarihi? "Keşif "+fmtDate(j.kesifTarihi):"", nFiles? nFiles+" dosya":""].filter(Boolean).join(" · ")||"Henüz dosya yok"})));
+        el("small",{text:[j.durum==="satis"&&j.satis? "Satış "+satisTxt(j.satis) : j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"", j.kesifTarihi? "Keşif "+fmtDate(j.kesifTarihi):"", nFiles? nFiles+" dosya":""].filter(Boolean).join(" · ")||"Henüz dosya yok"})));
     }
     jsec.append(cards);
     out.push(jsec);
@@ -3163,10 +3182,10 @@ function jobDetail(c,j,jobs){
   } else row("Konum", "Müşterinin adresi");
   if(j.sonTeklif) row("Son teklif", `${fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb)} · ${fmtDate(j.sonTeklif.tarih)}${j.sonTeklif.sozlu?" · sözlü":""}`);
   if(st==="satis"){
-    const sv=j.satis, o=j.sonTeklif, df=sv&&o&&(sv.pb===(o.pb==="TL"?"TRY":(o.pb||"TRY")))?Number(o.tutar)-Number(sv.tutar):0;
+    const sv=j.satis, o=j.sonTeklif, ik=satisIsk(sv,o), df=ik?ik.df:0;
     const ed=writable? el("button",{class:"btn sm ghost",type:"button",style:"margin-left:8px",onclick:async()=>{ const sale=await askSale(j); if(!sale) return;
       const cur=jobsOf(freshC(c.id)).map(x=>x.id===j.id? {...x,satis:sale,guncelleme:nowISO()} : x); try{ await saveJobs(c.id,cur); toast("Satış tutarı kaydedildi"); }catch(ex){ toast(writeErr(ex)); } }},sv?"Düzenle":"Satış tutarını gir") : null;
-    row("Satış tutarı", el("span",{}, el("b",{text:sv?fmtMoney(sv.tutar,sv.pb):"Girilmedi (panelde son teklif sayılıyor)"}), df>0.004? el("span",{class:"hint",text:` · iskonto ${fmtMoney(df,sv.pb)} (%${(df/Number(o.tutar)*100).toLocaleString("tr-TR",{maximumFractionDigits:1})})`}) : null, ed));
+    row("Satış tutarı", el("span",{}, el("b",{text:sv?satisTxt(sv):"Girilmedi (panelde son teklif sayılıyor)"}), df>0.004? el("span",{class:"hint",text:` · iskonto ${fmtMoney(df,sv.pb)} (%${ik.yuzde.toLocaleString("tr-TR",{maximumFractionDigits:1})})${sv.kdv==="excl"?" · KDV hariç tekliften":""}`}) : null, ed));
   }
   row("Açılış", fmtDate(j.olusturma));
   box.append(kv);
@@ -3759,8 +3778,8 @@ async function exportCsv(){
     const jobs=jobsOf(c);
     if(!jobs.length) lines.push([...base,...Array(17).fill("")].map(q).join(";"));
     for(const j of jobs) lines.push([...base, j.baslik, ST[j.durum||"yeni"], j.urun, arr(j.somineTipi).join(", "), arr(j.hazneTipi).join(", "), fmtDate(j.kesifTarihi), j.kesifNotu||"", j.sonTeklif?.no||(()=>{try{const L=(typeof QUOTES!=="undefined"?QUOTES:[]).filter(x=>!x.silindi&&(x.id===j.sonTeklif?.qid||x.jobId===j.id)).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));return L[0]?.no||""}catch(e){return ""}})(), j.sonTeklif?.tarih? fmtDate(j.sonTeklif.tarih):"", j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"",
-      j.durum==="satis"&&j.satis? fmtMoney(j.satis.tutar,j.satis.pb):"",
-      (()=>{const o=j.sonTeklif,sv=j.durum==="satis"&&j.satis;if(!o||!sv||!(Number(o.tutar)>0))return "";const opb=o.pb==="TL"||!o.pb?"TRY":o.pb;if(opb!==sv.pb)return "";const df=Number(o.tutar)-Number(sv.tutar);return Math.abs(df)>0.004? fmtMoney(df,sv.pb)+" (%"+(df/Number(o.tutar)*100).toLocaleString("tr-TR",{maximumFractionDigits:1})+")":""})(),
+      j.durum==="satis"&&j.satis? satisTxt(j.satis):"",
+      (()=>{const sv=j.durum==="satis"&&j.satis,ik=satisIsk(sv,j.sonTeklif);return ik&&Math.abs(ik.df)>0.004? fmtMoney(ik.df,sv.pb)+" (%"+ik.yuzde.toLocaleString("tr-TR",{maximumFractionDigits:1})+")":""})(),
       j.durum==="satis"&&j.satisTarihi? fmtDate(j.satisTarihi):"",
       (j.il||j.ilce||j.adres)? [j.adres,jobIlce(c,j),jobIl(c,j)].filter(Boolean).join(", ") : "", j.notlar||"", j.sozlu? [sozluTxt(j.sozlu),fmtDate(j.sozlu.tarih),j.sozlu.aciklama].filter(Boolean).join(" · ") : ""].map(q).join(";"));
   }
@@ -3810,7 +3829,7 @@ async function linkQuote(q, o){
       || customers.find(x=>norm(x.ad)===nn && (!pd || !digits(x.telefon) || digits(x.telefon).slice(-10)===pd)) || null;
   }
   const tarih=nowISO();
-  const offer={tutar:o.tutar, pb:o.pb, tarih, no:q.no, qid:q.id};
+  const offer={tutar:o.tutar, pb:o.pb, tarih, no:q.no, qid:q.id}; if(o.net!=null) offer.net=o.net;
   if(o.totals && Object.keys(o.totals).length>1) offer.totals=o.totals;
   if(o.kdvHaric) offer.kdvHaric=true;
   const g=guessTypes((o.ipucu||"")+" "+(o.urunler||[]).join(" "));
@@ -3858,7 +3877,7 @@ function restOffer(cid, jid, qid, noSozlu){
   const ks=r? Object.keys(r.totals||{}) : []; if(!r||!ks.length) return sz;
   if(sz && sz.tarih>(r.updatedAt||"")) return sz;
   const am=(r.offer && r.offer.tutar!=null)? r.offer : {tutar:r.totals[ks[0]], pb:ks[0]};
-  const o={tutar:am.tutar, pb:am.pb, tarih:r.updatedAt||nowISO(), no:r.no, qid:r.id}; if(ks.length>1) o.totals=r.totals; return o;
+  const o={tutar:am.tutar, pb:am.pb, tarih:r.updatedAt||nowISO(), no:r.no, qid:r.id}; if(am.net!=null) o.net=am.net; if(r.kdvHaric) o.kdvHaric=true; if(ks.length>1) o.totals=r.totals; return o;
 }
 // Teklifin izini, (keepCid,keepJid) dışındaki bütün müşteri işlerinden kaldırır.
 async function clearQuoteTrace(qid, keepCid, keepJid){

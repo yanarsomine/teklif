@@ -34,13 +34,13 @@ function run(a) {
       const d = c.data || {}; let isler = (Array.isArray(d.isler) ? d.isler : []).filter(j => j && !j.silindi); if (!isler.length) isler = [null];
       isler.forEach(j => {
         const o = j ? j.sonTeklif : d.sonTeklif, sv = j && j.durum === 'satis' ? j.satis : null, opb = o ? (o.pb === 'TL' || !o.pb ? 'TRY' : o.pb) : '';
-        let isk = '', iskp = ''; if (o && sv && o.tutar && opb === sv.pb) { const df = Number(o.tutar) - Number(sv.tutar); if (Math.abs(df) > 0.004) { isk = para(df, sv.pb); iskp = '%' + (Math.round(df / Number(o.tutar) * 1000) / 10).toString().replace('.', ','); } }
+        let isk = '', iskp = ''; const tb = sv && sv.taban != null ? Number(sv.taban) : o && o.tutar ? Number(o.tutar) : 0; if (o && sv && tb > 0 && opb === sv.pb) { const df = tb - Number(sv.tutar); if (Math.abs(df) > 0.004) { isk = para(df, sv.pb); iskp = '%' + (Math.round(df / tb * 1000) / 10).toString().replace('.', ','); } }
         const jqL = qs.filter(x => j ? x.data.jobId === j.id : x.data.customerId === c.id).sort((p, r) => String(r.updated_at || '').localeCompare(String(p.updated_at || ''))); const jq = jqL.map(x => x.data.no).join(', '), jqNo = jqL[0] ? jqL[0].data.no : '';
         const jf = fs.filter(f => f.collection.split('/')[1] === c.id && (!j || !f.data.isId || f.data.isId === j.id));
         const cnt = ['kesif', 'teklif', 'foto', 'diger'].map(t => { const n = jf.filter(f => t === 'diger' ? !['kesif', 'teklif', 'foto'].includes(f.data.tur) : f.data.tur === t).length; return n ? n + ' ' + TUR[t] : ''; }).filter(Boolean).join(', ');
         out.push([d.ad, d.telefon ? '="' + d.telefon + '"' : '', d.eposta, (j && j.il) || d.il, (j && j.ilce) || d.ilce, (j && j.adres) || d.adres, j ? j.baslik : '', j ? (DURUM[j.durum] || j.durum || '') : '', j ? j.urun : '',
           j ? j.kesifTarihi : '', j ? j.kesifNotu : '', (o && o.no) || jqNo, o && o.tarih ? String(o.tarih).slice(0, 10) : '', o && o.tutar != null ? para(o.tutar, opb) : '',
-          sv ? para(sv.tutar, sv.pb) : '', isk, iskp, j && j.satisTarihi ? String(j.satisTarihi).slice(0, 10) : '', jq, cnt, j ? j.notlar : d.notlar].map(q).join(';'));
+          sv ? para(sv.tutar, sv.pb) + (sv.kdv === 'excl' ? ' (KDV hariç)' : '') : '', isk, iskp, j && j.satisTarihi ? String(j.satisTarihi).slice(0, 10) : '', jq, cnt, j ? j.notlar : d.notlar].map(q).join(';'));
       });
     });
     yaz(a[2], out.join('\r\n'), true); if (a[3]) yaz(a[3], out.join('\r\n'), true);
@@ -105,8 +105,9 @@ function run(a) {
       (Array.isArray(d.isler) ? d.isler : []).filter(j => j && !j.silindi).forEach(j => b.push('- ' + (j.baslik || 'İş') + '  [' + (DURUM[j.durum] || j.durum || '') + ']' +
         (j.kesifTarihi ? '  keşif: ' + j.kesifTarihi : '') +
         (j.sonTeklif ? '  son teklif: ' + (j.sonTeklif.no ? j.sonTeklif.no + ' ' : '') + (j.sonTeklif.tutar != null ? '(' + para(j.sonTeklif.tutar, j.sonTeklif.pb) + ')' : '') : '') +
-        (j.durum === 'satis' && j.satis ? (() => { let t = '  SATIŞ: ' + para(j.satis.tutar, j.satis.pb); const o = j.sonTeklif, opb = o ? (o.pb === 'TL' || !o.pb ? 'TRY' : o.pb) : '';
-          if (o && o.tutar && opb === j.satis.pb) { const df = Number(o.tutar) - Number(j.satis.tutar); if (df > 0.004) t += ' (iskonto ' + para(df, j.satis.pb) + ', %' + (Math.round(df / Number(o.tutar) * 1000) / 10).toString().replace('.', ',') + ')'; }
+        (j.durum === 'satis' && j.satis ? (() => { let t = '  SATIŞ: ' + para(j.satis.tutar, j.satis.pb) + (j.satis.kdv === 'excl' ? ' (KDV hariç)' : ''); const o = j.sonTeklif, opb = o ? (o.pb === 'TL' || !o.pb ? 'TRY' : o.pb) : '';
+          const tb = j.satis.taban != null ? Number(j.satis.taban) : o && o.tutar ? Number(o.tutar) : 0;
+          if (o && tb > 0 && opb === j.satis.pb) { const df = tb - Number(j.satis.tutar); if (df > 0.004) t += ' (iskonto ' + para(df, j.satis.pb) + ', %' + (Math.round(df / tb * 1000) / 10).toString().replace('.', ',') + ')'; }
           if (j.satisTarihi) t += '  satış tarihi: ' + String(j.satisTarihi).slice(0, 10); return t; })() : '')) &&
         (j.sozlu && j.sozlu.tutar != null ? b.push('    sözlü teklif: ' + para(j.sozlu.tutar, j.sozlu.pb) + (j.sozlu.kdv === 'excl' ? ' + KDV' : ' KDV dahil') +
           (j.sozlu.tarih ? '  tarih: ' + j.sozlu.tarih : '') + (j.sozlu.aciklama ? '  açıklama: ' + String(j.sozlu.aciklama).replace(/\s*[\r\n]+\s*/g, ' / ') : '')) : 0));

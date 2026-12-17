@@ -115,7 +115,8 @@ try {
       $o = if ($j) { $j.sonTeklif } else { $d.sonTeklif }; $sv = if ($j -and [string]$j.durum -eq 'satis') { $j.satis } else { $null }
       $opb = if ($o) { if ($o.pb -eq 'TL' -or -not $o.pb) { 'TRY' } else { [string]$o.pb } } else { '' }
       $isk = ''; $iskp = ''
-      if ($o -and $sv -and $o.tutar -and $opb -eq [string]$sv.pb) { $df = [double]$o.tutar - [double]$sv.tutar; if ([Math]::Abs($df) -gt 0.004) { $isk = Para $df $sv.pb; $iskp = '%' + ([Math]::Round($df / [double]$o.tutar * 100, 1)).ToString([Globalization.CultureInfo]'tr-TR') } }
+      $tb = if ($sv -and $null -ne $sv.taban) { [double]$sv.taban } elseif ($o -and $o.tutar) { [double]$o.tutar } else { 0 }
+      if ($o -and $sv -and $tb -gt 0 -and $opb -eq [string]$sv.pb) { $df = $tb - [double]$sv.tutar; if ([Math]::Abs($df) -gt 0.004) { $isk = Para $df $sv.pb; $iskp = '%' + ([Math]::Round($df / $tb * 100, 1)).ToString([Globalization.CultureInfo]'tr-TR') } }
       $jq = if ($j) { @($qAll | Where-Object { $_.data.jobId -eq $j.id }) } else { @($qAll | Where-Object { $_.data.customerId -eq $c.id }) }
       $jf = @($fAll | Where-Object { ($_.collection -split '/')[1] -eq $c.id -and ((-not $j) -or (-not $_.data.isId) -or $_.data.isId -eq $j.id) })
       $mlist += [pscustomobject]@{
@@ -126,7 +127,7 @@ try {
         'Keşif tarihi' = $(if ($j) { $j.kesifTarihi } else { '' }); 'Keşif notu' = $(if ($j) { $j.kesifNotu } else { '' })
         'Son teklif no' = $(if ($o -and $o.no) { $o.no } elseif ($jq.Count) { ($jq | Sort-Object { [string]$_.updated_at } -Descending | Select-Object -First 1).data.no } else { '' }); 'Teklif tarihi' = $(if ($o -and $o.tarih) { ([string]$o.tarih).Substring(0, [Math]::Min(10, ([string]$o.tarih).Length)) } else { '' })
         'Teklif tutarı' = $(if ($o -and $null -ne $o.tutar) { Para $o.tutar $opb } else { '' })
-        'Anlaşılan satış tutarı' = $(if ($sv) { Para $sv.tutar $sv.pb } else { '' }); 'İskonto' = $isk; 'İskonto %' = $iskp
+        'Anlaşılan satış tutarı' = $(if ($sv) { (Para $sv.tutar $sv.pb) + $(if ([string]$sv.kdv -eq 'excl') { ' (KDV hariç)' } else { '' }) } else { '' }); 'İskonto' = $isk; 'İskonto %' = $iskp
         'Satış tarihi' = $(if ($j -and $j.satisTarihi) { (([string]$j.satisTarihi) + '          ').Substring(0, 10).Trim() } else { '' })
         'Programdaki teklifler' = (($jq | ForEach-Object { $_.data.no }) -join ', ')
         'Dosyalar' = $(if ($jf.Count) { (@('kesif','teklif','foto','diger') | ForEach-Object { $t = $_; $n = @($jf | Where-Object { ([string]$_.data.tur) -eq $t -or ($t -eq 'diger' -and @('kesif','teklif','foto') -notcontains [string]$_.data.tur) }).Count; if ($n) { "$n $(@{kesif='keşif';teklif='teklif';foto='fotoğraf';diger='diğer'}[$t])" } }) -join ', ' } else { '' })
@@ -194,9 +195,10 @@ try {
       $sat = ''; $tek = ''
       if ($j.sonTeklif) { $tek = '  son teklif: ' + $(if ($j.sonTeklif.no) { $j.sonTeklif.no + ' ' } else { '' }) + $(if ($null -ne $j.sonTeklif.tutar) { '(' + (Para $j.sonTeklif.tutar $j.sonTeklif.pb) + ')' } else { '' }) }
       if ([string]$j.durum -eq 'satis' -and $j.satis) {
-        $sat = '  SATIŞ: ' + (Para $j.satis.tutar $j.satis.pb)
+        $sat = '  SATIŞ: ' + (Para $j.satis.tutar $j.satis.pb) + $(if ([string]$j.satis.kdv -eq 'excl') { ' (KDV hariç)' } else { '' })
         $opb = if ($j.sonTeklif) { if ($j.sonTeklif.pb -eq 'TL' -or -not $j.sonTeklif.pb) { 'TRY' } else { [string]$j.sonTeklif.pb } } else { '' }
-        if ($j.sonTeklif -and $j.sonTeklif.tutar -and $opb -eq [string]$j.satis.pb) { $df = [double]$j.sonTeklif.tutar - [double]$j.satis.tutar; if ($df -gt 0.004) { $sat += ' (iskonto ' + (Para $df $j.satis.pb) + ', %' + ([Math]::Round($df / [double]$j.sonTeklif.tutar * 100, 1)).ToString([Globalization.CultureInfo]'tr-TR') + ')' } }
+        $tb = if ($null -ne $j.satis.taban) { [double]$j.satis.taban } elseif ($j.sonTeklif -and $j.sonTeklif.tutar) { [double]$j.sonTeklif.tutar } else { 0 }
+        if ($j.sonTeklif -and $tb -gt 0 -and $opb -eq [string]$j.satis.pb) { $df = $tb - [double]$j.satis.tutar; if ($df -gt 0.004) { $sat += ' (iskonto ' + (Para $df $j.satis.pb) + ', %' + ([Math]::Round($df / $tb * 100, 1)).ToString([Globalization.CultureInfo]'tr-TR') + ')' } }
         if ($j.satisTarihi) { $sat += '  satış tarihi: ' + (([string]$j.satisTarihi) + '          ').Substring(0, 10).Trim() }
       }
       $bilgi += "- $($j.baslik)  [$(if ($DURUM[[string]$j.durum]) { $DURUM[[string]$j.durum] } else { $j.durum })]$(if ($j.kesifTarihi) { '  keşif: ' + $j.kesifTarihi })$tek$sat"
