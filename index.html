@@ -133,6 +133,8 @@ table.d-t th.n,table.d-t td.n{text-align:right;white-space:nowrap}
 table.d-t td{padding:7px 8px;border-bottom:1px solid #ebe5e2;vertical-align:middle}
 table.d-t td.ph{width:58px;padding:5px 6px}
 table.d-t td.ph img{width:48px;height:40px;object-fit:contain;display:block}
+/* Sözleşme çıktısı (kısa PDF): yalnız .page.kisa sıkıştırılır, normal teklif PDF'i değişmez */
+.page.kisa{gap:10px}.page.kisa .d-head{padding-bottom:10px}.page.kisa .d-box{padding:7px 10px}.page.kisa table.d-t td{padding:4px 8px}.page.kisa table.d-t td.ph{padding:3px 6px}.page.kisa table.d-t td.ph img{width:40px;height:30px}.page.kisa .d-tot .r{padding:3px 12px}
 table.d-t .pn{font-weight:600;font-size:12px}
 table.d-t .vt{font-size:8.5px;color:#8a7f7c;font-weight:500;letter-spacing:.03em}
 table.d-t .ps{font-size:10px;color:#7a706d}
@@ -1012,6 +1014,10 @@ table.list th,.list th{font-size:11px;letter-spacing:.06em;text-transform:upperc
           <label class="chk"><input type="checkbox" id="o-img" checked> Tabloda ürün fotoğrafı</label>
           <label class="chk"><input type="checkbox" id="o-unitp"> Ürün sayfalarında da fiyat göster</label>
         </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+          <button class="btn" type="button" id="pdf-kisa">Sözleşme çıktısı (kısa PDF)</button>
+          <span class="note">İmza için 1–2 sayfa: firma ve müşteri bilgisi, ürün tablosu, toplamlar, koşullar ve imza alanı. Ürün detay sayfaları ve tanıtım sayfası olmaz; müşteriye gönderilen teklif PDF'i değişmez.</span>
+        </div>
 
       </div>
       <div class="actions qact">
@@ -1673,18 +1679,19 @@ function letterHTML(no){const c=Q.customer;
   <div class="l-about"><div class="l-h">Yanar Şömine hakkında</div><div class="l-ab">${fill(S.about)}</div>
    <div class="l-svc">${['Odunlu şömine hazneleri ve sobalar','Doğalgazlı şömineler','Elektrikli şömineler','Proje, baca ve montaj uygulaması'].map(x=>`<div>${x}</div>`).join('')}</div></div>
   <div><div class="l-h">Bu teklifte</div><ol class="l-list">${list}</ol><div class="l-next">Sonraki sayfalarda ürünlerin fotoğrafları, teknik özellikleri ve çizimleri; son bölümde fiyat ve koşullar yer almaktadır.</div></div>`}
-async function buildPages(){if(!Q.date)Q.date=today();
+let PDFMODE='full'; // 'kisa': sözleşme çıktısı — tanıtım ve ürün sayfaları yok, ilk sayfada başlık + müşteri + tablo
+async function buildPages(){if(!Q.date)Q.date=today();const KISA=PDFMODE==='kisa';
   const stage=$('#stage');stage.innerHTML='';
   const no=Q.no||(Q.revBase?revNo(Q.revBase,nextRevNo(Q.revBase)):(qPrefix()+String(nextShown()).padStart(4,'0')));
   const pages=[];
-  const newPage=html=>{const d=document.createElement('div');d.className='page';d.innerHTML=html;stage.appendChild(d);pages.push(d);return d};
+  const newPage=html=>{const d=document.createElement('div');d.className=KISA?'page kisa':'page';d.innerHTML=html;stage.appendChild(d);pages.push(d);return d};
   const fits=pg=>{const top=pg.getBoundingClientRect().top;let b=0;for(const c of pg.children){const r=c.getBoundingClientRect();b=Math.max(b,r.bottom-top)}return b<=1123-82}; // keep footer area (alt bilgi çizgisine değmesin) clear
   // 1) company + thank-you letter
-  const lp=newPage(letterHTML(no));
-  if(!fits(lp)){const l=lp.querySelector('.l-list');const items=[...l.children];while(!fits(lp)&&items.length>3){items.pop().remove()}if(items.length<ALL().length)l.insertAdjacentHTML('beforeend',`<li style="list-style:none;color:#7a706d">ve ${ALL().length-items.length} kalem daha</li>`)}
+  if(!KISA){const lp=newPage(letterHTML(no));
+  if(!fits(lp)){const l=lp.querySelector('.l-list');const items=[...l.children];while(!fits(lp)&&items.length>3){items.pop().remove()}if(items.length<ALL().length)l.insertAdjacentHTML('beforeend',`<li style="list-style:none;color:#7a706d">ve ${ALL().length-items.length} kalem daha</li>`)}}
   // 2) product detail pages
   const MONTAJ='Baca ve Montaj Ekipmanları';
-  if(Q.opts.details){const seen=new Set();const mon=[];
+  if(Q.opts.details&&!KISA){const seen=new Set();const mon=[];
     for(const i of Q.items){if(!i.code&&(i.cimg||(i.note||'').length>60)&&i.detail!==false){newPage(freeDetailHTML(i,no));continue}
       if(!i.code||i.detail===false||!PIDX[i.code])continue;const key=i.code+'|'+i.variant;if(seen.has(key))continue;seen.add(key);
       if(isMon(PIDX[i.code])){mon.push(i);continue}
@@ -1697,7 +1704,7 @@ async function buildPages(){if(!Q.date)Q.date=today();
     for(let k=0;k<mon.length;k+=6){newPage(miniHead(no,'Montaj malzemeleri')+`<div class="m-grid">${mon.slice(k,k+6).map(monCard).join('')}</div>`)}
   }
   // 3) prices last
-  let pg=newPage(miniHead(no,'Fiyatlandırma')+`<div class="l-h" style="font-size:12px">Fiyat ve koşullar</div><table class="d-t">${theadHTML()}<tbody></tbody></table>`);
+  let pg=newPage((KISA?headHTML(no)+custHTML():miniHead(no,'Fiyatlandırma'))+`<div class="l-h" style="font-size:12px">Fiyat ve koşullar</div><table class="d-t">${theadHTML()}<tbody></tbody></table>`);
   let tb=pg.querySelector('tbody');
   const groups=CURORDER.filter(c=>ALL().some(i=>i.cur===c));
   let n=0;
@@ -1712,8 +1719,8 @@ async function buildPages(){if(!Q.date)Q.date=today();
   }
   for(const block of [totalsHTML(),termsHTML()]){
     const w=document.createElement('div');w.style.cssText='display:flex;flex-direction:column;gap:14px';w.innerHTML=block;pg.appendChild(w);
-    if(!fits(pg)){w.remove();pg=newPage(miniHead(no,'Fiyatlandırma (devam)'));pg.appendChild(w)}
-    if(!fits(pg)&&w.querySelector('.d-terms')){ // tek sayfaya sığmayan uzun koşullar/notlar: parça parça sonraki sayfalara
+    if(!fits(pg)&&!(KISA&&w.querySelector('.d-terms'))){w.remove();pg=newPage(miniHead(no,'Fiyatlandırma (devam)'));pg.appendChild(w)}
+    if(!fits(pg)&&w.querySelector('.d-terms')){ // kısa çıktıda koşullar sayfanın kalanından başlar // tek sayfaya sığmayan uzun koşullar/notlar: parça parça sonraki sayfalara
       w.remove();const fitsT=pg=>{const top=pg.getBoundingClientRect().top;let b=0;for(const c of pg.children){const r=c.getBoundingClientRect();b=Math.max(b,r.bottom-top)}return b<=1123-92};const src=document.createElement('div');src.innerHTML=block;const parts=[...src.querySelector('.d-terms').children],sign=src.querySelector('.d-sign');
       const box=()=>{const x=document.createElement('div');x.style.cssText='display:flex;flex-direction:column;gap:14px';const t=document.createElement('div');t.className='d-terms';x.appendChild(t);pg.appendChild(x);return t};
       const turn=()=>{pg=newPage(miniHead(no,'Fiyatlandırma (devam)'));return box()};
@@ -1726,7 +1733,7 @@ async function buildPages(){if(!Q.date)Q.date=today();
         for(const ln of lines){const prev=d.innerHTML;d.innerHTML+=(cnt?'<br>':'')+ln;cnt++;
           if(!fitsT(pg)){d.innerHTML=prev;cnt--;if(!cnt)d.remove();t=turn();d=mk(false);d.innerHTML+=ln;cnt=1}}
       }
-      if(sign){t.parentNode.appendChild(sign);if(!fitsT(pg)){sign.remove();t=turn();t.parentNode.appendChild(sign);t.remove()}}
+      if(sign){t.parentNode.appendChild(sign);if(!fitsT(pg)){sign.remove();const last=KISA?t.lastElementChild:null;t=turn();if(last)t.appendChild(last);t.parentNode.appendChild(sign);if(!t.children.length)t.remove()}} // kısa çıktıda imza alanı yalnız kalmasın
     }
   }
   pages.forEach((p,k)=>p.insertAdjacentHTML('beforeend',footHTML(k+1,pages.length)));
@@ -1786,9 +1793,10 @@ function pdfInfo(){const t=totals();const a=quoteAmount(t);
     totals:Object.fromEntries(Object.entries(t).map(([c,x])=>[c,+x.total.toFixed(2)])),items:ALL().filter(i=>!i.pkg).map(i=>i.name).filter(Boolean).slice(0,30)}}
 /* Hiçbir adım sonsuza kadar beklemesin: süre dolarsa hangi adımda kaldığı söylenir */
 function withTimeout(p,ms,what){let t;return Promise.race([p,new Promise((_,no)=>{t=setTimeout(()=>no(new Error(what+' çok uzun sürdü')),ms)})]).finally(()=>clearTimeout(t))}
-async function renderPdfBlob(prog){
+async function renderPdfBlob(prog,mode){
   prog&&prog('Sayfalar hazırlanıyor…');
-  const {pages,no}=await withTimeout(buildPages(),30000,'Sayfaların hazırlanması');
+  PDFMODE=mode||'full';let built;try{built=await withTimeout(buildPages(),30000,'Sayfaların hazırlanması')}finally{PDFMODE='full'}
+  const {pages,no}=built;
   const pdf=new jspdf.jsPDF({unit:'mm',format:'a4',compress:true});
   for(let k=0;k<pages.length;k++){
     prog&&prog(`PDF ${k+1}/${pages.length}…`);
@@ -1930,18 +1938,19 @@ async function savePdfFile(blob,nm){
   try{await downloads.save({filename:nm,data:blob});toast('PDF indirildi: İndirilenler klasörü › '+nm,6000);return true}
   catch(e){if(e?.code!=='declined')toast('PDF kaydedilemedi: '+(e?.message||e?.code),5000);return false}
 }
-async function makePDF(){
+async function makePDF(mode){
   if(busy)return;if(!ALL().length){toast('Önce teklife ürün ekleyin');return}
-  if(!priceGate('PDF oluşturmadan',makePDF))return;
-  busy=true;$('#pdf').disabled=true;$('#pdf').textContent='PDF hazırlanıyor…';
+  const KISA=mode==='kisa',btn=$(KISA?'#pdf-kisa':'#pdf'),lbl=btn.textContent;
+  if(!priceGate('PDF oluşturmadan',()=>makePDF(mode)))return;
+  busy=true;btn.disabled=true;btn.textContent='PDF hazırlanıyor…';
   try{
-    const st=t=>{$('#pdf').textContent=t};
+    const st=t=>{btn.textContent=t};
     await pdfIdle();if(!await libs())return;
     // Müşteriye giden PDF ile kayıt aynı olsun: önce kaydet, kayıt olmazsa PDF üretme
     if(!document.body.classList.contains('ro')&&(!Q.id||isDirty())){st('Kaydediliyor…');if(!await withTimeout(saveQuote(true,true),25000,'Kayıt')){toast('Teklif kaydedilemediği için PDF oluşturulmadı. Bağlantıyı kontrol edip tekrar deneyin.',5000);return}}
-    const {blob,no}=await renderPdfBlob(st);
-    archivePdf(blob);
-    const nm=('Yanar Somine Teklif '+no+(Q.customer.name?' - '+Q.customer.name:'')).replace(/[\\/:*?"<>|]/g,'')+'.pdf';
+    const {blob,no}=await renderPdfBlob(st,KISA?'kisa':'full');
+    if(!KISA)archivePdf(blob); // arşivde müşteriye giden tam teklif kalır
+    const nm=('Yanar Somine '+(KISA?'Sozlesme ':'Teklif ')+no+(Q.customer.name?' - '+Q.customer.name:'')).replace(/[\\/:*?"<>|]/g,'')+'.pdf';
     if(isPhone()){
       // Telefonda indirme sessizce kaybolmasın: ne yapılacağını soran pencere
       const file=new File([blob],nm,{type:'application/pdf'});
@@ -1952,9 +1961,9 @@ async function makePDF(){
       m.querySelector('#pd-open').onclick=()=>{openBlob(blob);m.remove();toast('PDF açıldı. Kaydetmek için paylaş simgesi › “Dosyalara Kaydet”.',6000)};
     }else await savePdfFile(blob,nm);
   }catch(e){console.error(e);toast('PDF oluşturulamadı: '+(e?.message||e),5000)}
-  finally{busy=false;$('#pdf').disabled=false;$('#pdf').textContent='PDF indir'}
+  finally{busy=false;btn.disabled=false;btn.textContent=lbl}
 }
-$('#preview').onclick=openPreview;$('#pdf').onclick=makePDF;$('#wa').onclick=sendWA;
+$('#preview').onclick=openPreview;$('#pdf').onclick=()=>makePDF();$('#pdf-kisa').onclick=()=>makePDF('kisa');$('#wa').onclick=sendWA;
 $('#revq').onclick=()=>{if(Q.id)revQuote(Q.id)};
 
 /* ---------- persistence ---------- */
