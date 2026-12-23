@@ -1986,6 +1986,18 @@ function conflictDlg(no){return askDlg('Teklif başka biri tarafından değişti
 async function _saveQuote(silent,noArchive){
   if(!ALL().length){toast('Boş teklif kaydedilmez');return false}
   if(!db){if(!silent)toast('Kayıt servisi kullanılamıyor; teklif bu tarayıcıda taslak olarak duruyor',4000);return false}
+  // Kayıtlı teklifin müşterisi silindi/değiştiyse sor: sonraki müşteriye geçerken eski teklifin üzerine yazılmasın
+  if(Q.id){const prev=QALL.find(x=>x.id===Q.id&&!x.silindi),pn=(prev?.customer?.name||'').trim(),nn=(Q.customer?.name||'').trim();
+    if(prev&&(pn||prev.customerId)&&(!nn||(prev.customerId&&Q.customerId!==prev.customerId&&nrm(nn)!==nrm(pn)))){
+      const who=pn||'kayıtlı müşteri';
+      const v=await askDlg('Bu teklif '+who+' adına kayıtlı',!nn
+        ?Q.no+' numaralı teklifte müşteri adını sildiniz. Kaydederseniz teklif '+who+' dosyasından ayrılır ve listede adsız görünür. Başka bir müşteri için teklif hazırlıyorsanız yeni teklif olarak kaydedin.'
+        :Q.no+' numaralı teklif '+who+' adına kayıtlıydı; şimdi müşteri '+nn+'. '+nn+' için ayrı bir teklif mi hazırlıyorsunuz?',
+        [{t:'Vazgeç',v:null},{t:who+' adına geri al',v:'back',cls:'ghost'},...(nn?[{t:'Bu teklifin müşterisini '+nn+' yap',v:'move',cls:'ghost'}]:[]),{t:'Yeni teklif olarak kaydet',v:'new',cls:'pri'}]);
+      if(!v)return false;
+      if(v==='back'){Q.customer={...Q.customer,name:prev.customer?.name||'',phone:prev.customer?.phone||'',email:prev.customer?.email||'',contact:prev.customer?.contact||''};Q.customerId=prev.customerId||null;Q.jobId=prev.jobId||null;Q.noLink=!!prev.noLink;Q.newJob=false;bindQuoteFields()}
+      if(v==='new'){Q.id=null;Q.no='';delete Q.revBase;delete Q.revOf;delete Q.rev;delete Q._ts;delete Q._base;Q.date=today();Q.newJob=false;delete Q.totals;delete Q.offer;delete Q.updatedAt;delete Q.olusturma;delete Q.olusturan;delete Q.olusturanId;Q.items.forEach(i=>i.k=uid());if(!nn){Q.customerId=null;Q.jobId=null}}
+    }}
   const cur=Q;
   if(cur.vatRate==null)cur.vatRate=Number(S.vat)||0;
   if(!cur.date)cur.date=today();
