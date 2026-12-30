@@ -2802,7 +2802,7 @@ function renderList(){
     const lo = c.sonTeklif || lastOffer(jobs);
     t.append(el("button",{class:"crow",type:"button",onclick:()=>openCustomer(c.id)},
       el("div",{class:"cname"},c.ad||"(isimsiz)",el("small",{text:[c.telefon,c.firma].filter(Boolean).join(" · ")||c.kod||""})),
-      el("div",{class:"cloc"},loc||"—",el("small",{text:c.mahalle||c.adres||""})),
+      el("div",{class:"cloc"},loc||"—",el("small",{text:[c.mahalle,c.adres].filter(Boolean).join(" · "),title:[c.mahalle,c.adres].filter(Boolean).join(" · ")})),
       jobsCell,
       el("div",{class:"num"}, lo? fmtMoney(lo.tutar,lo.pb) : "—", lo? el("small",{text:fmtDate(lo.tarih)}) : null),
       el("div",{class:"files",text: c.dosyaSayisi? `${c.dosyaSayisi} dosya` : "Dosya yok"})
