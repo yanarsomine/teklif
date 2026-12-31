@@ -984,6 +984,9 @@ table.list th,.list th{font-size:11px;letter-spacing:.06em;text-transform:upperc
       </div>
       <div class="sec">
         <h3>Toplamlar</h3>
+        <div style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px">
+          <label class="chk"><input type="checkbox" id="o-liste"> <b>Fiyat listesi olarak hazırla</b> <span class="note">– ürünler tek tek fiyatıyla görünür, toplam alınmaz</span></label>
+        </div>
         <div id="lump" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px;display:grid;gap:8px">
           <label class="chk"><input type="checkbox" id="lp-on"> <b>Toplam fiyatı kendim yazacağım</b> <span class="note">– kalemlerin fiyatı teklifte görünmez</span></label>
           <div class="fields" id="lp-f" hidden>
@@ -1244,15 +1247,19 @@ function ALL(){const p=pkgItem();const it=Q.items.filter(i=>i.code||(i.name||'')
 function lineNet(i){const q=Math.max(0,Number(i.qty)||0),d=Math.min(100,Math.max(0,Number(i.disc)||0));return Math.max(0,Number(i.net)||0)*q*(1-d/100)}
 /* Toplu fiyat: kalem fiyatları gösterilmez, genel toplamı kullanıcı yazar (Q.lump={on,amt,vat,cur}) */
 const LUMP=()=>!!(Q.lump&&Q.lump.on);
+/* Fiyat listesi (Q.liste): yalnız ürünler ve birim fiyatları; toplam hiçbir yerde hesaplanmaz (totals() boş döner) */
+const LISTE=()=>!!Q.liste&&!LUMP();
+$('#o-liste').onchange=e=>{if(e.target.checked){Q.liste=true;if(Q.lump)Q.lump={...Q.lump,on:false}}else delete Q.liste;saveDraft();bindLump();renderItems()};
 function lumpTotals(){const L=Q.lump,a=Number(L.amt)||0,c=L.cur||'TRY';const inc=(L.vat||'incl')==='incl';
   const net=inc?r2(a/VR()):r2(a),total=Q.opts.addVat===false&&!inc?net:(inc?r2(a):r2(a*VR()));return {[c]:{gross:net,disc:0,net,total,vat:r2(total-net),lump:true}}}
-function bindLump(){const L=Q.lump||{};$('#lp-on').checked=!!L.on;$('#lp-f').hidden=!L.on;$('#lp-amt').value=Number(L.amt)?L.amt:'';$('#lp-vat').value=L.vat||'incl';$('#lp-cur').value=L.cur||'TRY';
-  $('#lp-on').onchange=e=>{Q.lump={...(Q.lump||{vat:'incl',cur:'TRY'}),on:e.target.checked};saveDraft();bindLump();renderItems();if(e.target.checked)setTimeout(()=>$('#lp-amt').focus(),50)};
+function bindLump(){const L=Q.lump||{};$('#o-liste').checked=LISTE();$('#lp-on').checked=!!L.on;$('#lp-f').hidden=!L.on;$('#lp-amt').value=Number(L.amt)?L.amt:'';$('#lp-vat').value=L.vat||'incl';$('#lp-cur').value=L.cur||'TRY';
+  $('#lp-on').onchange=e=>{Q.lump={...(Q.lump||{vat:'incl',cur:'TRY'}),on:e.target.checked};if(e.target.checked)delete Q.liste;saveDraft();bindLump();renderItems();if(e.target.checked)setTimeout(()=>$('#lp-amt').focus(),50)};
   $('#lp-amt').oninput=e=>{Q.lump.amt=Number(e.target.value)||0;saveDraft();renderTotals()};
   $('#lp-vat').onchange=e=>{Q.lump.vat=e.target.value;saveDraft();renderTotals()};
   $('#lp-cur').onchange=e=>{Q.lump.cur=e.target.value;saveDraft();renderTotals()}}
 function totals(){
   if(LUMP())return lumpTotals();
+  if(LISTE())return {};
   const g={};CURORDER.forEach(c=>{if(ALL().some(i=>i.cur===c))g[c]={gross:0,disc:0,net:0}});ALL().forEach(i=>{const t=g[i.cur]||(g[i.cur]={gross:0,disc:0,net:0});const raw=r2(Math.max(0,Number(i.net)||0)*Math.max(0,Number(i.qty)||0)),ln=r2(lineNet(i));t.gross+=raw;t.disc+=raw-ln;t.net+=ln});
   Object.values(g).forEach(t=>{const nr=t.net;t.gross=r2(t.gross);t.disc=r2(t.disc);t.net=r2(nr);t.total=NOVAT()?t.net:r2(nr*VR());t.vat=r2(t.total-t.net)});
   return g;
@@ -1333,7 +1340,8 @@ function renderPkg(){
        <input data-m="qty" type="number" min="0" step="any" value="${esc(m.qty??'')}" placeholder="Miktar" style="width:80px"> <span class="note">${esc(p.unit||'adet')}</span></div>`:''}</div></div>`}).join('')}</div>
    <p class="note" style="margin:10px 0 0">Seçtiğiniz malzemeler teklifte fiyatsız, "Paket fiyata dahil" olarak fotoğraf ve teknik özellikleriyle gösterilir. Fiyat tablosunda tek satır olarak paket fiyatı çıkar.</p>`;
 }
-function renderTotals(){rateNote();bindVat();if($('#lp-on')&&$('#lp-on').checked!==LUMP())bindLump();if($('#bacabadge'))bacaBadge();
+function renderTotals(){rateNote();bindVat();if($('#lp-on')&&($('#lp-on').checked!==LUMP()||$('#o-liste').checked!==LISTE()))bindLump();if($('#bacabadge'))bacaBadge();
+  if(LISTE()&&ALL().length){$('#tots').innerHTML=`<div class="note">Fiyat listesi: ${ALL().length} ürün kendi fiyatıyla görünecek. PDF'te, Teklifler'de ve müşteri dosyasında toplam tutar yazmaz.</div>`;return}
   const t=totals(), keys=Object.keys(t);
   if(!keys.length){$('#tots').innerHTML='<div class="note">Henüz kalem yok.</div>';return}
   $('#tots').innerHTML=keys.map(c=>{const x=t[c];return `
@@ -1362,7 +1370,7 @@ function rateNote(){const el=$('#q-ratenote');if(!el)return;
   if(Q.id&&!Q.rateManual&&RATE&&RATE.date!==Q.rateDate)t+=` · <a href="#" id="userate">Bugünkü kurla güncelle</a>`;
   el.innerHTML=(miss.length?`<span class="np">${miss.map(c=>CURN[c]).join(' ve ')} kuru eksik.</span> `:'')+t;
   const u=$('#userate');if(u)u.onclick=e=>{e.preventDefault();applyRate(true)}}
-function tlCalc(){const t=totals();const fx=fxCurs();if(!fx.length||fx.some(c=>!rateOf(c)))return null;
+function tlCalc(){if(LISTE())return null;const t=totals();const fx=fxCurs();if(!fx.length||fx.some(c=>!rateOf(c)))return null;
   /* Kuruşa yuvarlanmış parçalar toplanır; KDV = toplam − ara toplam (görünen rakamlar her zaman tutar) */
   const r2=x=>Math.round((x+Number.EPSILON)*100)/100;
   const parts=CURORDER.filter(c=>t[c]).map(c=>({c,r:rateOf(c),tl:r2(t[c].total*rateOf(c)),net:t[c].net,tlNet:r2(t[c].net*rateOf(c))}));
@@ -1384,8 +1392,9 @@ function tlDoc(){const x=tlCalc();if(!x)return '';
     ${x.parts.map(p=>row(pl(p)+' <span class="sm">KDV hariç</span>',fmt(p.tlNet,'TRY'))).join('')}
     ${NOVAT()?row('Toplam (KDV hariç)',fmt(x.net,'TRY'),'tot'):row('Ara toplam (KDV hariç)',fmt(x.net,'TRY'),'sub')+row('KDV %'+VATR(),fmt(x.vat,'TRY'))+row('Genel toplam (KDV dahil)',fmt(x.total,'TRY'),'tot')}</div>`}
 function fxNote(){if(!hasEur())return '';
-  const txt=String(S.fxnote||DEFAULT_SETTINGS.fxnote).replace('Euro fiyatların','Döviz fiyatların').replace('1 € = {kur} ₺','{kur}').replace('{kur}',kurStr()).replace('{tarih}',trDate(Q.rateDate||Q.date));
-  return `<div class="d-fx">${esc(txt)}</div>`}
+  const raw=String(S.fxnote||DEFAULT_SETTINGS.fxnote); // listede TL karşılığı hesaplanmaz: kuru anlatan cümle çıkar
+  const txt=(LISTE()?raw.replace(/[^.]*\{kur\}.*?\.(\s+|$)/,''):raw).replace('Euro fiyatların','Döviz fiyatların').replace('1 € = {kur} ₺','{kur}').replace('{kur}',kurStr()).replace('{tarih}',trDate(Q.rateDate||Q.date));
+  return txt.trim()?`<div class="d-fx">${esc(txt)}</div>`:''}
 function staffList(){const l=[{n:S.by,p:S.byph}];String(S.staff||'').split('\n').forEach(x=>{const [n,p]=x.split('|').map(y=>(y||'').trim());if(n&&!l.some(z=>z.n===n))l.push({n,p:p||''})});return l}
 function fillBy(){const sel=$('#q-by');const l=staffList();
   if(!Q.by){const me=ls.get('ys-me',null);const f=l.find(x=>x.n===me)||l[0];Q.by=f.n;Q.byph=f.p}
@@ -1613,13 +1622,16 @@ function specLine(i){const p=PIDX[i.code];const nt=noteOf(i)||i.desc;if(nt){cons
 function qtyTxt(i){return String(Number(i.qty)).replace('.',',')+' '+esc(i.unit||'adet')}
 function unitShow(i){return showP(Number(i.net)||0,i)}
 function lineShow(i){return showP(lineNet(i),i)}
+const listQty=()=>ALL().some(i=>!i.pkg&&Number(i.qty)!==1);
+function listCells(i,anyDisc){const u=i.unit||'adet',tg=`<div class="vt">${incl(i)?'KDV dahil':'+ KDV'}${u!=='adet'&&!i.pkg?' / '+esc(u):''}</div>`,d=Math.min(100,Math.max(0,Number(i.disc)||0)),f=n=>i.free&&!Number(i.net)?'Ücretsiz':fmt(n,i.cur)+tg;
+  return `${listQty()?`<td class="n">${qtyTxt(i)}</td>`:''}<td class="n">${anyDisc?f(unitShow(i)):`<b>${f(unitShow(i))}</b>`}</td>${anyDisc?`<td class="n">${d?'%'+String(d).replace('.',','):'–'}</td><td class="n"><b>${f(r2(unitShow(i)*(1-d/100)))}</b></td>`:''}</tr>`}
 const vtag=i=>`<div class="vt">${incl(i)?'KDV dahil':'+ KDV'}</div>`;
 function rowHTML(i,n){const p=PIDX[i.code];const anyDisc=ALL().some(x=>Number(x.disc)>0);
   return `<tr>${Q.opts.img?`<td class="ph">${itemImg(i)?`<img src="${esc(itemImg(i))}" alt="">`:''}</td>`:''}<td><div class="pn">${n}. ${esc(i.name||p?.name||'—')}</div><div class="ps">${specLine(i)}</div></td>
-   <td class="n">${qtyTxt(i)}</td>${LUMP()?'':`<td class="n">${fmt(unitShow(i),i.cur)}${vtag(i)}</td>${anyDisc?`<td class="n">${Number(i.disc)?'%'+Number(i.disc):'–'}</td>`:''}<td class="n"><b>${fmt(lineShow(i),i.cur)}</b>${vtag(i)}</td>`}</tr>`}
+   ${LISTE()?listCells(i,anyDisc):`<td class="n">${qtyTxt(i)}</td>${LUMP()?'':`<td class="n">${fmt(unitShow(i),i.cur)}${vtag(i)}</td>${anyDisc?`<td class="n">${Number(i.disc)?'%'+Number(i.disc):'–'}</td>`:''}<td class="n"><b>${fmt(lineShow(i),i.cur)}</b>${vtag(i)}</td>`}</tr>`}`}
 function theadHTML(){const anyDisc=ALL().some(x=>Number(x.disc)>0);
-  return `<thead><tr>${Q.opts.img?'<th></th>':''}<th>Ürün</th><th class="n">Miktar</th>${LUMP()?'':`<th class="n">Birim fiyat</th>${anyDisc?'<th class="n">İsk.</th>':''}<th class="n">Tutar</th>`}</tr></thead>`}
-function totalsHTML(){const t=totals();return `<div class="d-tots">${Object.keys(t).map(c=>{const x=t[c];return `<div class="d-tot">
+  return `<thead><tr>${Q.opts.img?'<th></th>':''}<th>Ürün</th>${LISTE()?`${listQty()?'<th class="n">Miktar</th>':''}<th class="n">${listQty()?'Birim fiyat':'Fiyat'}</th>${anyDisc?'<th class="n">İsk.</th><th class="n">İskontolu fiyat</th>':''}`:'<th class="n">Miktar</th>'+(LUMP()?'':`<th class="n">Birim fiyat</th>${anyDisc?'<th class="n">İsk.</th>':''}<th class="n">Tutar</th>`)}</tr></thead>`}
+function totalsHTML(){if(LISTE())return fxNote();const t=totals();return `<div class="d-tots">${Object.keys(t).map(c=>{const x=t[c];return `<div class="d-tot">
   <div class="r h"><span>${CURN[c]}</span><span></span></div>
   ${totRows(x,c)}
  </div>`}).join('')}</div>${tlDoc()}${fxNote()}`}
@@ -1745,7 +1757,7 @@ function missingPrices(){return LUMP()?(Number(Q.lump.amt)>0?0:1):ALL().filter(i
 /* Fiyatı girilmemiş kalem varsa önizleme / kaydetme / PDF'e geçmeden uyar */
 function priceGate(what,again){
   const noRate=fxCurs().filter(c=>!rateOf(c));
-  if(noRate.length&&what!=='Kaydetmeden'){toast('Döviz kuru girilmemiş ('+noRate.map(c=>c==='EUR'?'€':'$').join(', ')+'). Toplamlar bölümünden kuru girin.',4500);if(typeof setPane==='function')setPane('quote');setTimeout(()=>{const el=$(noRate[0]==='USD'?'#q-usd':'#q-rate');if(el){el.scrollIntoView({block:'center'});el.focus()}},100);return false}
+  if(noRate.length&&!LISTE()&&what!=='Kaydetmeden'){toast('Döviz kuru girilmemiş ('+noRate.map(c=>c==='EUR'?'€':'$').join(', ')+'). Toplamlar bölümünden kuru girin.',4500);if(typeof setPane==='function')setPane('quote');setTimeout(()=>{const el=$(noRate[0]==='USD'?'#q-usd':'#q-rate');if(el){el.scrollIntoView({block:'center'});el.focus()}},100);return false}
   if(LUMP()){if(Number(Q.lump.amt)>0)return true;toast('Toplam tutarı yazın (Toplamlar bölümü)',3500);$('#lp-amt')?.focus();return false}
   const miss=ALL().filter(i=>!Number(i.net)&&!i.free);if(!miss.length)return true;
   document.querySelectorAll('.modal.pg').forEach(x=>x.remove());
@@ -1789,7 +1801,7 @@ async function openPreview(){
 let busy=false;
 /* PDF'in içine gömülen teklif özeti: teklif PDF'i müşteri dosyasına yüklendiğinde bilgiler buradan okunur */
 function pdfInfo(){const t=totals();const a=quoteAmount(t);
-  return {id:Q.id||null,no:Q.no||'',date:Q.date,customer:{...Q.customer},customerId:Q.customerId||null,jobId:Q.jobId||null,offer:a,kdvHaric:NOVAT(),
+  return {id:Q.id||null,no:Q.no||'',date:Q.date,customer:{...Q.customer},customerId:Q.customerId||null,jobId:Q.jobId||null,offer:a,liste:LISTE()||undefined,kdvHaric:NOVAT(),
     totals:Object.fromEntries(Object.entries(t).map(([c,x])=>[c,+x.total.toFixed(2)])),items:ALL().filter(i=>!i.pkg).map(i=>i.name).filter(Boolean).slice(0,30)}}
 /* Hiçbir adım sonsuza kadar beklemesin: süre dolarsa hangi adımda kaldığı söylenir */
 function withTimeout(p,ms,what){let t;return Promise.race([p,new Promise((_,no)=>{t=setTimeout(()=>no(new Error(what+' çok uzun sürdü')),ms)})]).finally(()=>clearTimeout(t))}
@@ -2276,7 +2288,7 @@ async function startNewQuote(){
 function setPane(p){const w=$('.work');if(!w)return;w.dataset.pane=p;$$('.paneswitch button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===p)));updFab()}
 function updPaneCount(){const n=Q?ALL().length:0;const b=$('#ps-count');if(b)b.textContent=n?` (${n})`:'';updFab()}
 function updFab(){const f=$('#fabq');if(!f)return;const n=Q?ALL().length:0;const show=!$('#v-teklif').hidden&&$('.work')?.dataset.pane==='cat'&&n>0;f.hidden=!show;
-  if(show){const t=totals();f.querySelector('span').textContent=`${n} kalem · `+Object.keys(t).map(c=>fmt(t[c].total,c)).join(' + ')}}
+  if(show){const t=totals();f.querySelector('span').textContent=LISTE()?`${n} kalem · Fiyat listesi`:`${n} kalem · `+Object.keys(t).map(c=>fmt(t[c].total,c)).join(' + ')}}
 document.addEventListener('click',e=>{const b=e.target.closest('.paneswitch button');if(b){setPane(b.dataset.pane);window.scrollTo(0,0);return}
   if(e.target.closest('#fabq')){setPane('quote');window.scrollTo(0,0)}});
 
@@ -2287,7 +2299,7 @@ function quoteAmount(t){const ks=Object.keys(t);if(!ks.length)return null;
   return{tutar:+t[ks[0]].total.toFixed(2),net:+t[ks[0]].net.toFixed(2),pb:ks[0]}}
 function linkArgs(t){
   if(!window.CRM||!db)return null;
-  const a=quoteAmount(t);if(!a)return null;
+  const a=LISTE()&&ALL().length?{liste:true}:quoteAmount(t);if(!a)return null;
   const items=ALL();
   const cats=[...new Set(items.map(i=>PIDX[i.code]?.cat).filter(Boolean))];
   return {q:{id:Q.id,no:Q.no,date:Q.date,customerId:Q.customerId||null,jobId:Q.jobId||null,newJob:!!Q.newJob,customer:{...Q.customer}},
@@ -2390,7 +2402,7 @@ function renderSaved(){
    <td class="c-no"><b>${esc(x.no)}</b> <span class="mdate">· ${tD(x.date||(x.olusturma||'').slice(0,10))}</span></td><td class="c-date">${tD(x.date||(x.olusturma||'').slice(0,10))}</td>
    <td class="c-cust">${st?`<a href="#musteriler" data-cust="${esc(x.customerId)}" data-job="${esc(x.jobId||'')}">${esc(x.customer?.name||st.c.ad||'—')}</a>`:esc(x.customer?.name||'—')}<div class="note">${esc(x.customer?.project||'')}</div></td>
    <td class="c-st">${d?`<span class="pill s-${esc(d)}">${esc(QSTN[d]||d)}</span>`:'<span class="note">—</span>'}</td>
-   <td class="c-n">${x.items?.length||0}</td><td class="c-tot" style="font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600">${Object.entries(x.totals||{}).map(([c,v])=>fmt(v,c)).join('<br>')}</td>
+   <td class="c-n">${x.items?.length||0}</td><td class="c-tot" style="font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600">${x.liste?'<span class="note">Fiyat listesi</span>':Object.entries(x.totals||{}).map(([c,v])=>fmt(v,c)).join('<br>')}</td>
    <td class="c-act" style="white-space:nowrap">${x.olusturan?`<div class="note c-by">${esc(x.olusturan)}</div>`:''}<button class="btn sm" data-open="${esc(x.id)}">Aç</button> <button class="btn sm" data-rev="${esc(x.id)}" title="Yeni sürüm hazırla">Revizyon</button> <button class="btn sm" data-dup="${esc(x.id)}">Kopyala</button> <button class="btn sm ghost dng" data-rm="${esc(x.id)}">Sil</button></td></tr>`}).join('')
    :`<tr><td colspan="7" class="c-full"><div class="empty">${!db?'Kayıtlı teklifler bu görünümde okunamıyor.':QUOTES.length?'Aramanızla eşleşen teklif yok.':'Henüz kayıtlı teklif yok. Hazırladığınız teklifi Kaydet ile buraya eklersiniz; müşteri dosyasına da kendiliğinden işlenir.'}</div></td></tr>`;
   $('#n-teklif').textContent=QUOTES.length||'';
@@ -2469,9 +2481,9 @@ function renderDash(){
   const yak=[...kes.map(r=>({r,d:r.j.kesifTarihi,t:'Keşif'})),...rows.filter(r=>r.j.montajTarihi&&r.j.montajTarihi>=td&&(r.j.durum||'yeni')!=='vazgecti').map(r=>({r,d:r.j.montajTarihi,t:'Montaj'}))].sort((a,b)=>a.d.localeCompare(b.d));
   $('#d-kesif').innerHTML=yak.length?yak.slice(0,6).map(({r,d,t})=>{const n=Math.round((new Date(d+'T12:00:00')-new Date(td+'T12:00:00'))/864e5);return li(r,`${tD(d)}<small>${n===0?'bugün':n===1?'yarın':n+' gün sonra'}</small>`,[t,r.j.baslik,loc(r)].filter(Boolean).join(' · '),n===0?'late':'')}).join('')
     :`<div class="dempty">${load?'Yükleniyor…':'Planlanmış keşif ya da montaj yok. Müşteri dosyasındaki işe keşif veya montaj tarihi girdiğinizde burada görünür.'}</div>`;
-  $('#d-bekleyen').innerHTML=bek.length?bek.slice(0,6).map(r=>{const o=r.j.sonTeklif;const n=daysSince(o?.tarih||r.j.guncelleme);return li(r,`${o&&o.tutar!=null?money(o.tutar,o.pb):'—'}<small>${n==null?'':n===0?'bugün verildi':n+' gündür bekliyor'}</small>`,[o?.no,r.j.baslik].filter(Boolean).join(' · '),n>=7?'late':'')}).join('')
+  $('#d-bekleyen').innerHTML=bek.length?bek.slice(0,6).map(r=>{const o=r.j.sonTeklif;const n=daysSince(o?.tarih||r.j.guncelleme);return li(r,`${o&&o.tutar!=null?money(o.tutar,o.pb):o&&o.liste?'Fiyat listesi':'—'}<small>${n==null?'':n===0?'bugün verildi':n+' gündür bekliyor'}</small>`,[o?.no,r.j.baslik].filter(Boolean).join(' · '),n>=7?'late':'')}).join('')
     :`<div class="dempty">${load?'Yükleniyor…':'Yanıt bekleyen teklif yok.'}</div>`;
-  $('#d-son').innerHTML=QUOTES.length?QUOTES.slice(0,6).map(x=>`<button class="dli" type="button" data-open="${esc(x.id)}"><b>${esc(x.customer?.name||'—')}</b><span class="rt">${Object.entries(x.totals||{}).map(([c,v])=>fmt(v,c)).join(' + ')}</span><small>${esc(x.no)} · ${tD(x.date)}${x.customer?.project?' · '+esc(x.customer.project):''}</small></button>`).join('')
+  $('#d-son').innerHTML=QUOTES.length?QUOTES.slice(0,6).map(x=>`<button class="dli" type="button" data-open="${esc(x.id)}"><b>${esc(x.customer?.name||'—')}</b><span class="rt">${x.liste?'Fiyat listesi':Object.entries(x.totals||{}).map(([c,v])=>fmt(v,c)).join(' + ')}</span><small>${esc(x.no)} · ${tD(x.date)}${x.customer?.project?' · '+esc(x.customer.project):''}</small></button>`).join('')
     :`<div class="dempty">${load?'Yükleniyor…':'Henüz kayıtlı teklif yok.'}</div>`;
   const rec=[...cs].sort((a,b)=>(b.guncelleme||'').localeCompare(a.guncelleme||'')).slice(0,6);
   $('#d-musteri').innerHTML=rec.length?rec.map(c=>{const js=CRM.jobs(c);const j=[...js].sort((a,b)=>(b.guncelleme||'').localeCompare(a.guncelleme||''))[0];const d=j?.durum||'yeni';
@@ -3006,10 +3018,11 @@ function offerNet(o){ if(!o||o.tutar==null) return null; if(o.net!=null) return 
 function satisIsk(sv,o){ if(!sv||!o||sv.pb!==offPb(o)) return null;
   const base= sv.taban!=null? Number(sv.taban) : sv.kdv==='excl'? offerNet(o) : (o.kdvHaric? Number(o.tutar) : Number(o.tutar));
   if(!(base>0)) return null; const df=Math.round((base-Number(sv.tutar))*100)/100; return {df, base, yuzde: df/base*100}; }
+const offTxt=o=>!o?'':o.liste?'Fiyat listesi':fmtMoney(o.tutar,o.pb);
 const satisTxt=sv=>sv? fmtMoney(sv.tutar,sv.pb)+(sv.kdv==='excl'?' (KDV hariç)':'') : '';
 Object.assign(window,{satisIsk,satisTxt,offerNet});
 function askSale(j){return new Promise(res=>{
-  const o=j.sonTeklif||null, opb=offPb(o), cur=j.satis||null, on=o?offerNet(o):null, oEx=!!(o&&o.kdvHaric);
+  const o=j.sonTeklif&&j.sonTeklif.tutar!=null?j.sonTeklif:null, opb=offPb(o), cur=j.satis||null, on=o?offerNet(o):null, oEx=!!(o&&o.kdvHaric);
   const m=document.createElement('div');m.className='modal';
   m.innerHTML=`<form class="dlg" style="max-width:480px"><h2 style="margin:0;font-size:17px">Satış tutarı · ${esc(j.baslik||'İş')}</h2>
    <p class="note" style="margin:0">${o?`Son teklif: <b>${esc(fmtMoney(o.tutar,opb))}</b>${oEx?' (KDV hariç)':(on!=null?` KDV dahil · KDV hariç <b>${esc(fmtMoney(on,opb))}</b>`:'')}${o.no?' · '+esc(o.no):''}. `:''}Müşteriyle anlaştığınız son fiyatı yazın (iskonto sonrası). Panel ve aylık özet bu tutarı kullanır.</p>
@@ -3171,7 +3184,7 @@ function customerView(c){
         el("b",{text:j.baslik||"İş"}),
         el("span",{class:"pill s-"+st,text:ST[st]}),
         typesOf(j)? el("span",{class:"jtypes",text:typesOf(j)}) : null,
-        el("small",{text:[j.durum==="satis"&&j.satis? "Satış "+satisTxt(j.satis) : j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"", j.montajTarihi? "Montaj "+fmtDate(j.montajTarihi) : j.kesifTarihi? "Keşif "+fmtDate(j.kesifTarihi):"", nFiles? nFiles+" dosya":""].filter(Boolean).join(" · ")||"Henüz dosya yok"})));
+        el("small",{text:[j.durum==="satis"&&j.satis? "Satış "+satisTxt(j.satis) : offTxt(j.sonTeklif), j.montajTarihi? "Montaj "+fmtDate(j.montajTarihi) : j.kesifTarihi? "Keşif "+fmtDate(j.kesifTarihi):"", nFiles? nFiles+" dosya":""].filter(Boolean).join(" · ")||"Henüz dosya yok"})));
     }
     jsec.append(cards);
     out.push(jsec);
@@ -3226,7 +3239,7 @@ function jobDetail(c,j,jobs){
     const q=[j.adres,j.ilce||c.ilce,j.il||c.il].filter(Boolean).join(", ");
     if(q) row("Harita", el("a",{href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q),target:"_blank",rel:"noopener"},"İşin adresini haritada aç ↗"));
   } else row("Konum", "Müşterinin adresi");
-  if(j.sonTeklif) row("Son teklif", `${fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb)} · ${fmtDate(j.sonTeklif.tarih)}${j.sonTeklif.sozlu?" · sözlü":""}`);
+  if(j.sonTeklif) row("Son teklif", `${offTxt(j.sonTeklif)} · ${fmtDate(j.sonTeklif.tarih)}${j.sonTeklif.sozlu?" · sözlü":""}`);
   if(st==="satis"){
     const sv=j.satis, o=j.sonTeklif, ik=satisIsk(sv,o), df=ik?ik.df:0;
     const ed=writable? el("button",{class:"btn sm ghost",type:"button",style:"margin-left:8px",onclick:async()=>{ const sale=await askSale(j); if(!sale) return;
@@ -3823,7 +3836,7 @@ async function exportCsv(){
     const base=[c.kod,c.ad,c.firma,tel(c.telefon),c.eposta,c.il,c.ilce,c.mahalle,c.adres,c.kaynak];
     const jobs=jobsOf(c);
     if(!jobs.length) lines.push([...base,...Array(18).fill("")].map(q).join(";"));
-    for(const j of jobs) lines.push([...base, j.baslik, ST[j.durum||"yeni"], j.urun, arr(j.somineTipi).join(", "), arr(j.hazneTipi).join(", "), fmtDate(j.kesifTarihi), j.kesifNotu||"", j.sonTeklif?.no||(()=>{try{const L=(typeof QUOTES!=="undefined"?QUOTES:[]).filter(x=>!x.silindi&&(x.id===j.sonTeklif?.qid||x.jobId===j.id)).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));return L[0]?.no||""}catch(e){return ""}})(), j.sonTeklif?.tarih? fmtDate(j.sonTeklif.tarih):"", j.sonTeklif? fmtMoney(j.sonTeklif.tutar,j.sonTeklif.pb):"",
+    for(const j of jobs) lines.push([...base, j.baslik, ST[j.durum||"yeni"], j.urun, arr(j.somineTipi).join(", "), arr(j.hazneTipi).join(", "), fmtDate(j.kesifTarihi), j.kesifNotu||"", j.sonTeklif?.no||(()=>{try{const L=(typeof QUOTES!=="undefined"?QUOTES:[]).filter(x=>!x.silindi&&(x.id===j.sonTeklif?.qid||x.jobId===j.id)).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));return L[0]?.no||""}catch(e){return ""}})(), j.sonTeklif?.tarih? fmtDate(j.sonTeklif.tarih):"", offTxt(j.sonTeklif),
       j.durum==="satis"&&j.satis? satisTxt(j.satis):"",
       (()=>{const sv=j.durum==="satis"&&j.satis,ik=satisIsk(sv,j.sonTeklif);return ik&&Math.abs(ik.df)>0.004? fmtMoney(ik.df,sv.pb)+" (%"+ik.yuzde.toLocaleString("tr-TR",{maximumFractionDigits:1})+")":""})(),
       j.durum==="satis"&&j.satisTarihi? fmtDate(j.satisTarihi):"",
@@ -3853,7 +3866,7 @@ function quotesSec(c,j){
     (writable&&A)? el("button",{class:"btn sm primary",type:"button",onclick:()=>{ closeDrawer(); A.newQuoteFor(c,j); }},"+ Teklif hazırla") : null));
   if(!qs.length) sec.append(el("div",{class:"fempty",text:"Bu iş için henüz teklif hazırlanmadı. “+ Teklif hazırla” ile müşteri bilgileri dolu olarak başlayın."}));
   for(const q of qs){
-    const tot=Object.entries(q.totals||{}).map(([cur,v])=>A.money(v,cur)).join(" + ");
+    const tot=q.liste?"Fiyat listesi":Object.entries(q.totals||{}).map(([cur,v])=>A.money(v,cur)).join(" + ");
     sec.append(el("div",{class:"qrow"},
       el("div",{class:"fmeta"},el("b",{text:q.no||"Teklif"}),el("small",{},el("span",{class:"amt",text:tot||"—"}),"  ·  "+fmtDate(q.date)+(q.by? " · "+q.by : ""))),
       el("div",{class:"factions"},
@@ -3875,7 +3888,7 @@ async function linkQuote(q, o){
       || customers.find(x=>norm(x.ad)===nn && (!pd || !digits(x.telefon) || digits(x.telefon).slice(-10)===pd)) || null;
   }
   const tarih=nowISO();
-  const offer={tutar:o.tutar, pb:o.pb, tarih, no:q.no, qid:q.id}; if(o.net!=null) offer.net=o.net;
+  const offer=o.liste? {liste:true, tarih, no:q.no, qid:q.id} : {tutar:o.tutar, pb:o.pb, tarih, no:q.no, qid:q.id}; if(o.net!=null) offer.net=o.net;
   if(o.totals && Object.keys(o.totals).length>1) offer.totals=o.totals;
   if(o.kdvHaric) offer.kdvHaric=true;
   const g=guessTypes((o.ipucu||"")+" "+(o.urunler||[]).join(" "));
@@ -3887,7 +3900,7 @@ async function linkQuote(q, o){
     const me = user? await user.id() : null;
     const j=mkJob();
     await ref.set({ad:name, firma:"", telefon:(cu.phone||"").trim(), eposta:(cu.email||"").trim(), il:"", ilce:"", mahalle:"", adres:"", konumLinki:"", kaynak:"", notlar:(cu.contact||"").trim()? "Yetkili: "+cu.contact.trim() : "",
-      isler:[j], sonTeklif:offer, kod:newCode(), olusturma:tarih, guncelleme:tarih, dosyaSayisi:0, ekleyen:me||null});
+      isler:[j], sonTeklif:o.liste?null:offer, kod:newCode(), olusturma:tarih, guncelleme:tarih, dosyaSayisi:0, ekleyen:me||null});
     await clearQuoteTrace(q.id, null, null);
     return {customerId:ref.id, jobId:j.id, created:true, ad:name};
   }
@@ -3902,7 +3915,9 @@ async function linkQuote(q, o){
   else {
     jid=j.id;
     jobs=jobs.map(x=>{ if(x.id!==jid) return x;
-      const n={...x, sonTeklif:offer, guncelleme:tarih};
+      // fiyat listesi, işin başka bir tutarlı teklifinin yerine geçmez
+      const st=x.sonTeklif, so=!o.liste? offer : (st&&st.tutar!=null&&st.qid!==q.id)? st : (restOffer(c.id,jid,q.id)||offer);
+      const n={...x, sonTeklif:so, guncelleme:tarih};
       if(["yeni","plan","kesif"].includes(n.durum||"yeni")) n.durum="teklif";
       if(!n.urun && urun) n.urun=urun;
       n.somineTipi=uniq([...arr(n.somineTipi),...g.somine]); n.hazneTipi=uniq([...arr(n.hazneTipi),...g.hazne]);
@@ -3918,9 +3933,9 @@ async function linkQuote(q, o){
 }
 // Bir işin, verilen teklif dışındaki en yeni program teklifi (yoksa null)
 function restOffer(cid, jid, qid, noSozlu){
-  const r=(window.App? window.App.quotesFor(cid,jid) : []).filter(x=>x.id!==qid).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""))[0];
+  const r=(window.App? window.App.quotesFor(cid,jid) : []).filter(x=>x.id!==qid).sort((a,b)=>(a.liste?1:0)-(b.liste?1:0)||(b.updatedAt||"").localeCompare(a.updatedAt||""))[0];
   const sz=noSozlu? null : (()=>{try{return sozluOf(jobsOf(freshC(cid)).find(x=>x.id===jid))}catch(e){return null}})();
-  const ks=r? Object.keys(r.totals||{}) : []; if(!r||!ks.length) return sz;
+  const ks=r? Object.keys(r.totals||{}) : []; if(!r||!ks.length) return sz || (r&&r.liste? {liste:true, tarih:r.updatedAt||nowISO(), no:r.no, qid:r.id} : null);
   if(sz && sz.tarih>(r.updatedAt||"")) return sz;
   const am=(r.offer && r.offer.tutar!=null)? r.offer : {tutar:r.totals[ks[0]], pb:ks[0]};
   const o={tutar:am.tutar, pb:am.pb, tarih:r.updatedAt||nowISO(), no:r.no, qid:r.id}; if(am.net!=null) o.net=am.net; if(r.kdvHaric) o.kdvHaric=true; if(ks.length>1) o.totals=r.totals; return o;
@@ -3955,7 +3970,7 @@ function orphanQuotes(c, jobs){
   if(!qs.length) return null;
   const sec=el("div",{class:"csec"},el("h3",{},`Bir işe bağlı olmayan teklifler (${qs.length})`));
   for(const q of qs) sec.append(el("div",{class:"qrow"},
-    el("div",{class:"fmeta"},el("b",{text:q.no||"Teklif"}),el("small",{},el("span",{class:"amt",text:Object.entries(q.totals||{}).map(([cur,v])=>A.money(v,cur)).join(" + ")||"—"}),"  ·  "+fmtDate(q.date))),
+    el("div",{class:"fmeta"},el("b",{text:q.no||"Teklif"}),el("small",{},el("span",{class:"amt",text:q.liste?"Fiyat listesi":Object.entries(q.totals||{}).map(([cur,v])=>A.money(v,cur)).join(" + ")||"—"}),"  ·  "+fmtDate(q.date))),
     el("div",{class:"factions"},el("button",{class:"btn sm",type:"button",onclick:()=>{ closeDrawer(); A.openQuote(q.id); }},"Aç"))));
   return sec;
 }
