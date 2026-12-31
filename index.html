@@ -3363,14 +3363,20 @@ function uploader(c0,j0){
     if(!chosen.length){ status.className=""; status.textContent="Önce bir dosya seçin."; return; }
     btn.disabled=true; box.dataset.busy="1";
     const tur=typeSel.value; const me=user? await user.id():null;
-    let ok=0; const errs=[]; let offer=null;
+    let ok=0; const errs=[], saved=[]; let offer=null;
     for(const file of chosen){
       status.className=""; status.textContent=`Yükleniyor: ${file.name}`;
       try{
         const opt={}; const ext=(file.name.split(".").pop()||"").toLowerCase();
         const map={pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",txt:"text/plain",csv:"text/csv"};
         if((!file.type || file.type.includes(";") || ext==="csv") && map[ext]) opt.type=map[ext];
-        const r=await assets.upload(file,opt);
+        let up=file;
+        if(tur==="kesif" && (ext==="pdf"||/pdf/.test(file.type))){
+          up=await shrinkKesif(file,(k,n)=>{ status.textContent=`Küçültülüyor: ${file.name} (sayfa ${k}/${n})`; });
+          if(up!==file) saved.push(`${fmtSize(file.size)} → ${fmtSize(up.size)}`);
+          status.textContent=`Yükleniyor: ${file.name}`;
+        }
+        const r=await assets.upload(up,opt);
         const doc={ad:file.name,tur,isId:jid,assetId:r.id,contentType:r.contentType,boyut:r.sizeBytes,tarih:nowISO(),aciklama:desc.value.trim(),ekleyen:me||null};
         if(tur==="teklif" && amt.value!==""){ doc.tutar=Number(amt.value); doc.pb=pb.value; offer={tutar:doc.tutar,pb:doc.pb,tarih:doc.tarih}; }
         await db.collection(`musteriler/${cid}/dosyalar`).doc().set(doc);
@@ -3397,7 +3403,7 @@ function uploader(c0,j0){
       });
       const fe = extracted? fillEmpty(cur, extracted.musteri) : {upd:{},got:[]};
       try{ await saveJobs(cid, jobs, {...fe.upd, dosyaSayisi:(cur.dosyaSayisi||0)+ok}); }catch{}
-      state.tab=tur; toast(fe.got.length? `${ok} dosya eklendi · tekliften tamamlanan: ${fe.got.join(", ")}` : `${ok} dosya eklendi`);
+      state.tab=tur; toast(fe.got.length? `${ok} dosya eklendi · tekliften tamamlanan: ${fe.got.join(", ")}` : `${ok} dosya eklendi`+(saved.length? " · küçültüldü: "+saved.join(", ") : ""));
     }
     btn.disabled=false; delete box.dataset.busy; setChosen([]); fileIn.value="";
     if(!errs.length){ desc.value=""; amt.value=""; }
@@ -3465,6 +3471,35 @@ function currencyIn(s){
 async function pdfJs(){
   if(window.pdfjsLib) return true;
   try{ await window.loadScript("vendor/pdf.js"); window.pdfjsLib.GlobalWorkerOptions.workerSrc="vendor/pdf.worker.js"; return true; }catch(e){ return false; }
+}
+/* Keşif PDF'ini yüklemeden önce küçültür (iPhone Notlar fotoğrafları sıkıştırmadan gömer, sayfa başına ~9 MB).
+   Sayfalar 270 dpi JPEG olarak yeniden yazılır. Zaten küçük, sayfası büyük (mimari çizim) ya da çok sayfalı dosyalara dokunulmaz;
+   herhangi bir hatada, süre aşımında ya da kazanç azsa dosyanın aslı döner. */
+async function shrinkKesif(file,prog){
+  const MB=1048576; if(!(file.size>1.5*MB)) return file;
+  let doc=null, tm; const late=new Promise((_,no)=>{ tm=setTimeout(()=>no(new Error("süre")),120000); });
+  const work=(async()=>{
+    if(!await pdfJs()) return file;
+    if(!window.jspdf) await window.loadScript("vendor/jspdf.umd.min.js");
+    doc=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+    const n=doc.numPages; if(n>30 || file.size/n<0.7*MB) return file;
+    let out=null;
+    for(let k=1;k<=n;k++){
+      prog&&prog(k,n);
+      const pg=await doc.getPage(k), v1=pg.getViewport({scale:1}); if(Math.max(v1.width,v1.height)>1300) return file;
+      const vp=pg.getViewport({scale:270/72}), cv=document.createElement("canvas"); cv.width=Math.round(vp.width); cv.height=Math.round(vp.height);
+      const cx=cv.getContext("2d",{alpha:false}); cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:cx,viewport:vp}).promise;
+      const b=await new Promise(res=>cv.toBlob(res,"image/jpeg",0.85)); cv.width=cv.height=0; pg.cleanup(); if(!b) return file;
+      const sz=[v1.width,v1.height], or=v1.width>v1.height?"l":"p";
+      if(!out) out=new window.jspdf.jsPDF({unit:"pt",format:sz,orientation:or}); else out.addPage(sz,or);
+      out.addImage(new Uint8Array(await b.arrayBuffer()),"JPEG",0,0,v1.width,v1.height,undefined,"FAST");
+    }
+    const small=out.output("blob"); return small.size<file.size*0.7? new File([small],file.name,{type:"application/pdf"}) : file;
+  })();
+  try{ return await Promise.race([work,late]); }
+  catch(e){ console.warn("Keşif PDF'i küçültülemedi, aslı yükleniyor",e); return file; }
+  finally{ clearTimeout(tm); work.catch(()=>{}).finally(()=>{ try{ doc&&doc.destroy(); }catch(e){} }); }
 }
 async function pdfLines(file){
   if(!await pdfJs()) throw {code:"nopdf"};
